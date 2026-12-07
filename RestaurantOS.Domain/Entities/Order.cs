@@ -13,8 +13,9 @@ public class Order : BaseEntity
     public Guid? CustomerId { get; private set; }
     public string? DeliveryAddress { get; private set; }
     public string? Notes { get; private set; }
+    public string? VoidReason { get; private set; }
 
-   public Course? CurrentCourse { get; private set; }
+    public Course? CurrentCourse { get; private set; }
 
     private readonly List<OrderItem> _items = new();
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
@@ -75,13 +76,24 @@ public class Order : BaseEntity
     public void UpdateItemQuantity(Guid itemId, int quantity) =>
         ChangeItem(itemId, i => i.UpdateQuantity(quantity));
 
-    public void SendRound()
+    public void SendRound(IReadOnlyCollection<Guid> unavailableMenuItemIds)
     {
         EnsureOpen();
 
         var drafts = _items.Where(i => i.Status == OrderItemStatus.Draft).ToList();
         if (drafts.Count == 0)
             throw new DomainException("There are no new items to send.");
+
+        // An item can be 86'd after the waiter added it but before the round is sent.
+        var soldOut = drafts
+            .Where(i => unavailableMenuItemIds.Contains(i.MenuItemId))
+            .Select(i => i.MenuItemName)
+            .Distinct()
+            .ToList();
+
+        if (soldOut.Count > 0)
+            throw new DomainException(
+                $"Sold out: {string.Join(", ", soldOut)}. Remove {(soldOut.Count == 1 ? "it" : "them")} from the order before sending.");
 
         var kitchenDrafts = drafts.Where(i => !i.FiresImmediately).ToList();
         if (CurrentCourse is null && kitchenDrafts.Count > 0)
@@ -139,6 +151,22 @@ public class Order : BaseEntity
         if (_items.Any(i => i.Status is not (OrderItemStatus.Draft or OrderItemStatus.Cancelled)))
             throw new DomainException("Items have already been sent. Cancel them individually instead.");
 
+        Status = OrderStatus.Cancelled;
+        MarkAsUpdated();
+    }
+
+    // Manager only: the guests left after items were sent, or the order was opened by mistake.
+    public void Void(string reason)
+    {
+        EnsureOpen();
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new DomainException("A reason is required to void an order.");
+
+        foreach (var item in _items)
+            item.Void();
+
+        VoidReason = reason.Trim();
         Status = OrderStatus.Cancelled;
         MarkAsUpdated();
     }

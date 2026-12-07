@@ -32,6 +32,9 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Notes)
             .HasMaxLength(1000);
 
+        builder.Property(o => o.VoidReason)
+            .HasMaxLength(500);
+
         builder.Ignore(o => o.TotalAmount);
 
         builder.HasMany(o => o.Items)

@@ -17,7 +17,7 @@ import { todayKey } from '@/lib/dates'
 import { FAST } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { useHubGroup } from '@/realtime/useRealtime'
-import { useActiveStations, useKitchenTickets } from '@/features/kitchen/hooks'
+import { useActiveStations, useKitchenStats, useKitchenTickets } from '@/features/kitchen/hooks'
 import { isHeldOnly } from '@/features/kitchen/rules'
 import { choiceLabel, choiceToView, modeForRole, readChoice, resolveChoice } from '@/features/kitchen/station-choice'
 import { useMenuItems } from '@/features/menu/hooks'
@@ -26,7 +26,7 @@ import { useOpenOrders } from '@/features/orders/hooks'
 import { getOrderPermissions } from '@/features/orders/permissions'
 import { summarizeOrder } from '@/features/orders/rules'
 
-type LiveSource = 'tablesSeated' | 'coversTonight' | 'openTickets' | 'itemsOut'
+type LiveSource = 'tablesSeated' | 'coversTonight' | 'openTickets' | 'itemsOut' | 'avgTicketTime'
 
 interface StatDefinition {
   label: string
@@ -42,7 +42,7 @@ const STATS: readonly StatDefinition[] = [
   { label: 'Tables seated', source: 'Tables', roles: ['Host', 'Waiter', 'Manager'], live: 'tablesSeated' },
   { label: 'Open tickets', source: 'Orders', roles: ['Waiter', 'Kitchen', 'Bar', 'Manager'], live: 'openTickets' },
   { label: "Items 86'd", source: 'Menu', roles: ['Kitchen', 'Bar', 'Manager'], live: 'itemsOut' },
-  { label: 'Avg. ticket time', source: 'Kitchen Display', roles: ['Kitchen', 'Bar', 'Manager'] },
+  { label: 'Avg. ticket time', source: 'Kitchen Display', roles: ['Kitchen', 'Bar', 'Manager'], live: 'avgTicketTime' },
   { label: 'Checks settled', source: 'Payments', roles: ['Waiter', 'Accountant'] },
   { label: 'Net sales', source: 'Payments', roles: ['Manager', 'Accountant'] },
   { label: 'Avg. check', source: 'Reports', roles: ['Accountant'] },
@@ -53,6 +53,7 @@ const LIVE_ACCESS: Record<LiveSource, (role: Role) => boolean> = {
   coversTonight: canUseReservations,
   openTickets: (role) => getOrderPermissions(role).canTakeOrders,
   itemsOut: (role) => getMenuPermissions(role).canToggleAvailability,
+  avgTicketTime: (role) => role === 'Kitchen' || role === 'Bar' || role === 'Manager',
 }
 
 const MAX_STATS = 4
@@ -77,6 +78,8 @@ export function StatsRow({ role }: { role: Role }) {
             <ItemsOutStat key={stat.label} label={stat.label} role={role} />
           ) : stat.live === 'openTickets' && LIVE_ACCESS.openTickets(role) ? (
             <OpenTicketsStat key={stat.label} label={stat.label} />
+          ) : stat.live === 'avgTicketTime' && LIVE_ACCESS.avgTicketTime(role) ? (
+            <AvgTicketTimeStat key={stat.label} label={stat.label} role={role} />
           ) : (
             <PlaceholderStat key={stat.label} stat={stat} />
           ),
@@ -304,6 +307,59 @@ function ItemsOutStat({ label, role }: { label: string; role: Role }) {
       label={label}
       busy={items.isPending}
       ariaLabel={items.isSuccess ? `${label}: ${count} ${side}. Open the menu.` : `${label}. Open the menu.`}
+    >
+      {body}
+    </StatLink>
+  )
+}
+
+/** 754 seconds -> "12:34". */
+function formatDuration(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = Math.round(totalSeconds % 60)
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
+/**
+ * Today's average time from fired to ready: the kitchen's own items for Kitchen, drinks for Bar,
+ * every station for a Manager. Refreshed with the tickets by the hub's OrderChanged event.
+ */
+function AvgTicketTimeStat({ label, role }: { label: string; role: Role }) {
+  const type = role === 'Kitchen' ? 'Kitchen' : role === 'Bar' ? 'Bar' : null
+  const stats = useKitchenStats(type)
+  const seconds = stats.data?.averageTicketSeconds ?? null
+  const completed = stats.data?.completedItems ?? 0
+  const scope = type === 'Bar' ? 'drinks' : type === 'Kitchen' ? 'kitchen items' : 'items'
+
+  let body: ReactNode
+  if (stats.isPending) {
+    body = <StatLoading />
+  } else if (stats.isError) {
+    body = <p className="mt-1 text-sm text-muted-foreground">Couldn’t load ticket times.</p>
+  } else {
+    body = (
+      <>
+        <p className={cn(statValue, seconds === null && 'text-muted-foreground')}>
+          {seconds === null ? '—' : formatDuration(seconds)}
+          {seconds !== null && <span className="text-sm font-normal text-muted-foreground"> min</span>}
+        </p>
+        <p className={statCaption}>
+          {completed} {scope} ready today
+        </p>
+      </>
+    )
+  }
+
+  return (
+    <StatLink
+      to={`/m/${modeForRole(role)}`}
+      label={label}
+      busy={stats.isPending}
+      ariaLabel={
+        stats.isSuccess && seconds !== null
+          ? `${label}: ${formatDuration(seconds)} minutes over ${completed} ${scope} today. Open the Kitchen Display.`
+          : `${label}: nothing ready yet today. Open the Kitchen Display.`
+      }
     >
       {body}
     </StatLink>

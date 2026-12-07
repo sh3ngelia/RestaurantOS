@@ -42,6 +42,12 @@ export interface KitchenTicket {
  * - a pass for one station type (`?type=`): same rule by type;
  * - every station (`type: null`): Managers only.
  */
+/** Today's average time from fired to ready, per item. Null when nothing has been marked ready yet. */
+export interface KitchenStats {
+  completedItems: number
+  averageTicketSeconds: number | null
+}
+
 export type KitchenView = { kind: 'station'; stationId: string } | { kind: 'pass'; type: StationType | null }
 
 const utc = (iso: string | null | undefined) => (iso ? parseUtc(iso).toISOString() : null)
@@ -66,6 +72,9 @@ export const kitchenApi = {
           : ''
     return (await apiRequest<KitchenTicket[]>(`/api/kitchen/tickets${query}`, { signal })).map(normalise)
   },
+  /** `type: null` covers every station (Managers only). */
+  stats: (type: StationType | null, signal?: AbortSignal) =>
+    apiRequest<KitchenStats>(`/api/kitchen/stats${type ? `?type=${type}` : ''}`, { signal }),
 }
 
 export const kitchenKeys = {
@@ -73,4 +82,6 @@ export const kitchenKeys = {
   /** ['kitchen', 'tickets', 'station' | 'pass', stationId | type | 'all'] */
   tickets: (view: KitchenView) =>
     [...kitchenKeys.all, 'tickets', view.kind, view.kind === 'station' ? view.stationId : (view.type ?? 'all')] as const,
+  /** Under kitchenKeys.all, so the hub's OrderChanged refreshes it with the tickets. */
+  stats: (type: StationType | null) => [...kitchenKeys.all, 'stats', type ?? 'all'] as const,
 }

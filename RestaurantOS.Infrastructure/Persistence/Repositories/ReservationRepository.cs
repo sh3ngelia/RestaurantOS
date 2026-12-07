@@ -43,6 +43,13 @@ public class ReservationRepository : IReservationRepository
 
     public void Add(Reservation reservation) => _context.Reservations.Add(reservation);
 
+    public async Task<bool> HasUpcomingForTableAsync(Guid tableId, DateTime fromUtc, CancellationToken cancellationToken = default) =>
+        await _context.Reservations.AnyAsync(r =>
+            r.TableId == tableId &&
+            (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Confirmed) &&
+            r.ReservationTime >= fromUtc,
+            cancellationToken);
+
     public async Task<IReadOnlyList<Reservation>> GetConfirmedBetweenAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default) =>
     await _context.Reservations
         .AsNoTracking()

@@ -32,7 +32,8 @@ public record OrderResponse(
     Course? CurrentCourse,
     decimal TotalAmount,
     DateTime CreatedAt,
-    IReadOnlyList<OrderItemResponse> Items);
+    IReadOnlyList<OrderItemResponse> Items,
+    string? VoidReason);
 
 public record OpenOrderRequest(Guid TableId, string? Notes);
 
@@ -44,3 +45,5 @@ public record AddOrderItemRequest(
     int? SeatNumber);
 
 public record UpdateOrderItemQuantityRequest(int Quantity);
+
+public record VoidOrderRequest(string Reason);

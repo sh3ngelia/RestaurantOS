@@ -30,6 +30,7 @@ public class OrdersController : ControllerBase
         Ok(await _orderService.GetByIdAsync(id, ct));
 
     [HttpPost]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status201Created)]
     [Authorize(Roles = FloorRoles)]
     public async Task<ActionResult<OrderResponse>> Open(OpenOrderRequest request, CancellationToken ct)
     {
@@ -81,6 +82,12 @@ public class OrdersController : ControllerBase
     [Authorize(Roles = FloorRoles)]
     public async Task<ActionResult<OrderResponse>> Cancel(Guid id, CancellationToken ct) =>
         Ok(await _orderService.CancelAsync(id, ct));
+
+    // Manager only: cancels everything that was not served, with a reason
+    [HttpPost("{id:guid}/void")]
+    [Authorize(Roles = nameof(UserRole.Manager))]
+    public async Task<ActionResult<OrderResponse>> Void(Guid id, VoidOrderRequest request, CancellationToken ct) =>
+        Ok(await _orderService.VoidAsync(id, request, ct));
 
     [HttpPost("{id:guid}/items/{itemId:guid}/start")]
     [Authorize(Roles = ProductionRoles)]

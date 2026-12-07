@@ -21,3 +21,8 @@ public record KitchenTicketResponse(
     int? TableNumber,
     DateTime FiredAt,
     IReadOnlyList<KitchenTicketItemResponse> Items);
+
+// Today's average time from "fired" to "ready", per item.
+public record KitchenStatsResponse(
+    int CompletedItems,
+    int? AverageTicketSeconds);

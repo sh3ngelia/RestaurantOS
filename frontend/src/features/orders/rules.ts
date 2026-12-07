@@ -117,6 +117,9 @@ export function lastCourseReady(order: Order): { course: Course; readyAt: string
 export const canCancelOrder = (order: Order) =>
   isOpen(order) && order.items.every((i) => i.status === 'Draft' || i.status === 'Cancelled')
 
+/** Once something was sent, the order can't be cancelled; a manager can still void it. */
+export const canVoidOrder = (order: Order) => isOpen(order) && !canCancelOrder(order)
+
 /** Null when the order can be closed, otherwise the reason it can't (for the tooltip). */
 export function closeBlocker(order: Order): string | null {
   if (!isOpen(order)) return 'This order is no longer open.'

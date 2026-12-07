@@ -3,6 +3,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClie
 
 import { ApiError } from '@/api/errors'
 import { kitchenApi, kitchenKeys, type KitchenTicket, type KitchenView } from '@/api/kitchen'
+import type { StationType } from '@/api/stations'
 import { orderKeys, ordersApi } from '@/api/orders'
 import { useStations } from '@/features/stations/hooks'
 
@@ -25,6 +26,16 @@ export function useKitchenTickets(view: KitchenView | null, { onForbidden }: { o
       }
     },
     enabled: view !== null,
+    refetchInterval: FALLBACK_REFETCH_MS,
+    refetchOnWindowFocus: true,
+  })
+}
+
+/** Today's average ticket time for one station type, or every station (`null`, Managers only). */
+export function useKitchenStats(type: StationType | null) {
+  return useQuery({
+    queryKey: kitchenKeys.stats(type),
+    queryFn: ({ signal }) => kitchenApi.stats(type, signal),
     refetchInterval: FALLBACK_REFETCH_MS,
     refetchOnWindowFocus: true,
   })

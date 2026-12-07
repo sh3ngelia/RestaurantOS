@@ -54,6 +54,15 @@ public class MenuItemRepository : IMenuItemRepository
     public async Task<int> CountByStationAsync(Guid stationId, CancellationToken cancellationToken = default) =>
     await _context.MenuItems.CountAsync(mi => mi.StationId == stationId, cancellationToken);
 
+    public async Task<IReadOnlyList<Guid>> GetUnavailableIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        var idArray = ids.ToArray();
+        return await _context.MenuItems
+            .Where(mi => idArray.Contains(mi.Id) && !mi.IsAvailable)
+            .Select(mi => mi.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public void Add(MenuItem item)
     {
         _context.MenuItems.Add(item);

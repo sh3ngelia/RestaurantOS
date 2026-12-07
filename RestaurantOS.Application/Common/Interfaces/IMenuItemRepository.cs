@@ -9,5 +9,6 @@ public interface IMenuItemRepository
     Task<bool> ExistsByNameAsync(string name, Guid? excludeId = null, CancellationToken cancellationToken = default);
     Task<bool> AnyInCategoryAsync(Guid categoryId, CancellationToken cancellationToken = default);
     Task<int> CountByStationAsync(Guid stationId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Guid>> GetUnavailableIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
     void Add(MenuItem item);
 }

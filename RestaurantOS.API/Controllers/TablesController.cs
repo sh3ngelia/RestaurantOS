@@ -24,6 +24,7 @@ public class TablesController : ControllerBase
         Ok(await _tableService.GetAllAsync(cancellationToken));
 
     [HttpPost]
+    [ProducesResponseType<TableResponse>(StatusCodes.Status201Created)]
     [Authorize(Roles = nameof(UserRole.Manager))]
     public async Task<ActionResult<TableResponse>> Create(CreateTableRequest request, CancellationToken cancellationToken) =>
         StatusCode(StatusCodes.Status201Created, await _tableService.CreateAsync(request, cancellationToken));
@@ -48,6 +49,7 @@ public class TablesController : ControllerBase
         Ok(await _tableService.FreeAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Authorize(Roles = nameof(UserRole.Manager))]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

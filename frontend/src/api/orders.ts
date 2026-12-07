@@ -49,6 +49,8 @@ export interface Order {
   totalAmount: number
   createdAt: string
   items: OrderItem[]
+  /** Set when a manager voided the order. */
+  voidReason?: string | null
 }
 
 export interface AddItemInput {
@@ -101,6 +103,8 @@ export const ordersApi = {
   itemAction: (id: string, itemId: string, action: ItemAction) => post(`${BASE}/${id}/items/${itemId}/${action}`),
   close: (id: string) => post(`${BASE}/${id}/close`),
   cancel: (id: string) => post(`${BASE}/${id}/cancel`),
+  /** Manager only: cancels everything not yet served, with a reason. */
+  voidOrder: (id: string, reason: string) => post(`${BASE}/${id}/void`, { reason }),
 }
 
 export const orderKeys = {

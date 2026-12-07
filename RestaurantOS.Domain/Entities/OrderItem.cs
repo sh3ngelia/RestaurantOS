@@ -131,6 +131,17 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
+    // Used when a manager voids the whole order: Ready items are cancelled too,
+    // Served items stay on record.
+    internal void Void()
+    {
+        if (Status is OrderItemStatus.Served or OrderItemStatus.Cancelled)
+            return;
+
+        Status = OrderItemStatus.Cancelled;
+        MarkAsUpdated();
+    }
+
     private static void ValidateQuantity(int quantity)
     {
         if (quantity <= 0)

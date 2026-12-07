@@ -22,6 +22,7 @@ public class StationsController : ControllerBase
         Ok(await _stationService.GetAllAsync(ct));
 
     [HttpPost]
+    [ProducesResponseType<StationResponse>(StatusCodes.Status201Created)]
     [Authorize(Roles = nameof(UserRole.Manager))]
     public async Task<ActionResult<StationResponse>> Create(CreateStationRequest request, CancellationToken ct) =>
         StatusCode(StatusCodes.Status201Created, await _stationService.CreateAsync(request, ct));
@@ -42,6 +43,7 @@ public class StationsController : ControllerBase
         Ok(await _stationService.DeactivateAsync(id, ct));
 
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Authorize(Roles = nameof(UserRole.Manager))]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

@@ -8,7 +8,7 @@ Content-Type: application/json
 
 {
   "email": "manager@restaurantos.local",
-  "password": "Manager123!"
+  "password": "YOUR_PASSWORD"
 }
 
 ### 2. ვინ ვარ?

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, CircleAlert, CircleCheck, Lock, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, Ban, CircleAlert, CircleCheck, Lock, RefreshCw, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ApiError, getErrorMessage } from '@/api/errors'
@@ -23,9 +23,10 @@ import { AddItemSheet } from './components/AddItemSheet'
 import { MenuBrowser } from './components/MenuBrowser'
 import { Ticket } from './components/Ticket'
 import { UnsentItemsDialog } from './components/UnsentItemsDialog'
+import { VoidOrderDialog } from './components/VoidOrderDialog'
 import { notifyOrderError, useOrder, useOrderAction } from './hooks'
 import { useOrderPermissions } from './permissions'
-import { canCancelOrder, closeBlocker, draftItems, isOpen, summarizeOrder } from './rules'
+import { canCancelOrder, canVoidOrder, closeBlocker, draftItems, isOpen, summarizeOrder } from './rules'
 import { useUnsentItemsGuard } from './useUnsentItemsGuard'
 
 type Pane = 'menu' | 'ticket'
@@ -52,6 +53,7 @@ export function OrderPage() {
     pickId: 0,
   })
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [voidOpen, setVoidOpen] = useState(false)
   const [pane, setPane] = useState<Pane>('menu')
 
   // Leaving with unsent items asks first (see UnsentItemsDialog).
@@ -132,6 +134,19 @@ export function OrderPage() {
     }
   }
 
+  async function voidOrder(reason: string) {
+    if (!order) return
+    try {
+      const voided = await orderAction.mutateAsync({ order, action: { type: 'void', reason } })
+      toast.success(`Order #${voided.orderNumber} voided`)
+      unsentGuard.allowNextNavigation()
+      navigate('/m/orders')
+    } catch (error) {
+      notifyOrderError(error, "Couldn't void the order")
+      throw error
+    }
+  }
+
   async function sendThenLeave() {
     if (!order) return
     const count = unsentCount
@@ -172,6 +187,12 @@ export function OrderPage() {
                 <Button variant="outline" onClick={() => setCancelOpen(true)}>
                   <X aria-hidden="true" />
                   Cancel order
+                </Button>
+              )}
+              {permissions.canVoid && canVoidOrder(order) && (
+                <Button variant="outline" onClick={() => setVoidOpen(true)}>
+                  <Ban aria-hidden="true" />
+                  Void order
                 </Button>
               )}
               {blocker ? (
@@ -261,6 +282,7 @@ export function OrderPage() {
         confirmLabel="Cancel order"
         onConfirm={cancelOrder}
       />
+      <VoidOrderDialog open={voidOpen} onOpenChange={setVoidOpen} orderNumber={order.orderNumber} onConfirm={voidOrder} />
       <UnsentItemsDialog
         open={unsentGuard.blocked}
         count={unsentCount}

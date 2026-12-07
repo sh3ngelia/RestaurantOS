@@ -13,6 +13,7 @@ public class ReservationService : IReservationService
     private readonly IReservationRepository _reservationRepository;
     private readonly ITableRepository _tableRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IKitchenNotifier _notifier;
     private readonly ICurrentUserService _currentUser;
     private readonly IValidator<CreateReservationRequest> _createValidator;
     private readonly IValidator<UpdateReservationGuestInfoRequest> _guestInfoValidator;
@@ -22,6 +23,7 @@ public class ReservationService : IReservationService
         IReservationRepository reservationRepository,
         ITableRepository tableRepository,
         IUnitOfWork unitOfWork,
+        IKitchenNotifier notifier,
         ICurrentUserService currentUser,
         IValidator<CreateReservationRequest> createValidator,
         IValidator<UpdateReservationGuestInfoRequest> guestInfoValidator,
@@ -30,6 +32,7 @@ public class ReservationService : IReservationService
         _reservationRepository = reservationRepository;
         _tableRepository = tableRepository;
         _unitOfWork = unitOfWork;
+        _notifier = notifier;
         _currentUser = currentUser;
         _createValidator = createValidator;
         _guestInfoValidator = guestInfoValidator;
@@ -81,6 +84,7 @@ public class ReservationService : IReservationService
 
         _reservationRepository.Add(reservation);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
 
         return reservation.ToResponse() with { TableNumber = table.TableNumber };
     }
@@ -99,6 +103,7 @@ public class ReservationService : IReservationService
         reservation.UpdateNotes(request.Notes);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
         return reservation.ToResponse();
     }
 
@@ -118,6 +123,7 @@ public class ReservationService : IReservationService
         reservation.Reschedule(timeUtc);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
         return reservation.ToResponse();
     }
 
@@ -138,6 +144,7 @@ public async Task<ReservationResponse> ArriveAsync(Guid id, CancellationToken ca
         reservation.Table.Occupy();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
         return reservation.ToResponse();
     }
 
@@ -149,6 +156,7 @@ public async Task<ReservationResponse> ArriveAsync(Guid id, CancellationToken ca
         var reservation = await GetReservationOrThrowAsync(id, cancellationToken);
         change(reservation);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
         return reservation.ToResponse();
     }
 

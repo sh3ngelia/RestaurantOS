@@ -10,21 +10,27 @@ namespace RestaurantOS.Application.Tables;
 public class TableService : ITableService
 {
     private readonly IReservationRepository _reservationRepository;
+    private readonly IOrderRepository _orderRepository;
     private readonly ITableRepository _tableRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IKitchenNotifier _notifier;
     private readonly IValidator<CreateTableRequest> _createValidator;
     private readonly IValidator<UpdateTableRequest> _updateValidator;
 
     public TableService(
     ITableRepository tableRepository,
     IReservationRepository reservationRepository,
+    IOrderRepository orderRepository,
     IUnitOfWork unitOfWork,
+    IKitchenNotifier notifier,
     IValidator<CreateTableRequest> createValidator,
     IValidator<UpdateTableRequest> updateValidator)
     {
         _tableRepository = tableRepository;
         _reservationRepository = reservationRepository;
+        _orderRepository = orderRepository;
         _unitOfWork = unitOfWork;
+        _notifier = notifier;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -77,6 +83,7 @@ public class TableService : ITableService
         _tableRepository.Add(table);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
         return table.ToResponse();
     }
 
@@ -92,6 +99,7 @@ public class TableService : ITableService
         table.UpdateDetails(request.TableNumber, request.Capacity);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
         return table.ToResponse();
     }
 
@@ -101,8 +109,19 @@ public class TableService : ITableService
     public Task<TableResponse> ReserveAsync(Guid id, CancellationToken cancellationToken = default) =>
         ChangeStatusAsync(id, t => t.Reserve(), cancellationToken);
 
-    public Task<TableResponse> FreeAsync(Guid id, CancellationToken cancellationToken = default) =>
-        ChangeStatusAsync(id, t => t.Free(), cancellationToken);
+    public async Task<TableResponse> FreeAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var table = await GetTableOrThrowAsync(id, cancellationToken);
+
+        // Guests are still on an open bill: clearing the table would let the host seat someone else there.
+        if (await _orderRepository.HasOpenOrderForTableAsync(table.Id, cancellationToken))
+            throw new ConflictException($"Table {table.TableNumber} still has an open order. Close or void it first.");
+
+        table.Free();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
+        return table.ToResponse();
+    }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -111,8 +130,12 @@ public class TableService : ITableService
         if (table.Status != TableStatus.Available)
             throw new ConflictException($"Table {table.TableNumber} is {table.Status.ToString().ToLower()} and cannot be deleted.");
 
+        if (await _reservationRepository.HasUpcomingForTableAsync(table.Id, DateTime.UtcNow - ReservationPolicy.LateGrace, cancellationToken))
+            throw new ConflictException($"Table {table.TableNumber} has upcoming reservations. Move or cancel them first.");
+
         table.SoftDelete();
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
     }
 
     private async Task<TableResponse> ChangeStatusAsync(
@@ -123,6 +146,7 @@ public class TableService : ITableService
         var table = await GetTableOrThrowAsync(id, cancellationToken);
         change(table);                                  
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.FloorChangedAsync(cancellationToken);
         return table.ToResponse();
     }
 

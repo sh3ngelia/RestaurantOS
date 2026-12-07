@@ -5,7 +5,9 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import { kitchenKeys } from '@/api/kitchen'
+import { menuKeys } from '@/api/menu'
 import { orderKeys } from '@/api/orders'
+import { reservationKeys } from '@/api/reservations'
 import { tableKeys } from '@/api/tables'
 import { useAuth } from '@/features/auth/useAuth'
 import { getOrderPermissions } from '@/features/orders/permissions'
@@ -34,6 +36,8 @@ function invalidateLive(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: kitchenKeys.all })
   void queryClient.invalidateQueries({ queryKey: orderKeys.all })
   void queryClient.invalidateQueries({ queryKey: tableKeys.all })
+  void queryClient.invalidateQueries({ queryKey: reservationKeys.all })
+  void queryClient.invalidateQueries({ queryKey: menuKeys.all })
 }
 
 function warn(message: string) {
@@ -83,6 +87,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
 
     hub.on('OrderChanged', (event: OrderChangedEvent) => invalidateForOrder(queryClient, event.orderId))
+
+    // A table was seated, held or cleared, or a reservation changed (floor group only).
+    hub.on('FloorChanged', () => {
+      void queryClient.invalidateQueries({ queryKey: tableKeys.all })
+      void queryClient.invalidateQueries({ queryKey: reservationKeys.all })
+    })
+
+    // An item was 86'd or is back on, or the menu was edited (every connection).
+    hub.on('MenuChanged', () => void queryClient.invalidateQueries({ queryKey: menuKeys.all }))
 
     // Sent to the floor group only. Hosts are on the floor too, but only order-takers can act on it.
     hub.on('ItemReady', (event: ItemReadyEvent) => {

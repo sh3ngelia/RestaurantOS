@@ -13,6 +13,7 @@ public class MenuItemService : IMenuItemService
     private readonly IMenuCategoryRepository _categoryRepository;
     private readonly IStationRepository _stationRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IKitchenNotifier _notifier;
     private readonly IValidator<CreateMenuItemRequest> _createValidator;
     private readonly IValidator<UpdateMenuItemRequest> _updateValidator;
     private readonly IValidator<ChangePriceRequest> _priceValidator;
@@ -23,6 +24,7 @@ public class MenuItemService : IMenuItemService
         IMenuCategoryRepository categoryRepository,
         IStationRepository stationRepository,
         IUnitOfWork unitOfWork,
+        IKitchenNotifier notifier,
         IValidator<CreateMenuItemRequest> createValidator,
         IValidator<UpdateMenuItemRequest> updateValidator,
         IValidator<ChangePriceRequest> priceValidator,
@@ -32,6 +34,7 @@ public class MenuItemService : IMenuItemService
         _categoryRepository = categoryRepository;
         _stationRepository = stationRepository;
         _unitOfWork = unitOfWork;
+        _notifier = notifier;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
         _priceValidator = priceValidator;
@@ -76,6 +79,7 @@ public class MenuItemService : IMenuItemService
         _itemRepository.Add(item);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
 
         return item.ToResponse() with
         {
@@ -109,6 +113,7 @@ public class MenuItemService : IMenuItemService
             request.Allergens.ToFlags());
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
 
         return item.ToResponse() with
         {
@@ -129,6 +134,7 @@ public class MenuItemService : IMenuItemService
         item.ChangePrice(request.NewPrice);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
 
         return item.ToResponse();
     }
@@ -150,6 +156,7 @@ public class MenuItemService : IMenuItemService
             item.MakeUnavailable();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
 
         return item.ToResponse();
     }
@@ -160,6 +167,7 @@ public class MenuItemService : IMenuItemService
         item.SoftDelete();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
     }
 
 

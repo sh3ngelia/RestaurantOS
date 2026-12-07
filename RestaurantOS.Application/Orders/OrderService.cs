@@ -1,4 +1,5 @@
 ﻿using FluentValidation;
+using RestaurantOS.Application.Common;
 using RestaurantOS.Application.Common.Exceptions;
 using RestaurantOS.Application.Common.Interfaces;
 using RestaurantOS.Domain.Common;
@@ -18,6 +19,7 @@ public class OrderService : IOrderService
     private readonly IValidator<OpenOrderRequest> _openValidator;
     private readonly IValidator<AddOrderItemRequest> _addItemValidator;
     private readonly IValidator<UpdateOrderItemQuantityRequest> _quantityValidator;
+    private readonly IValidator<VoidOrderRequest> _voidValidator;
 
     public OrderService(
         IOrderRepository orderRepository,
@@ -28,7 +30,8 @@ public class OrderService : IOrderService
         IKitchenNotifier kitchenNotifier,                                         // 2. პარამეტრი
         IValidator<OpenOrderRequest> openValidator,
         IValidator<AddOrderItemRequest> addItemValidator,
-        IValidator<UpdateOrderItemQuantityRequest> quantityValidator)
+        IValidator<UpdateOrderItemQuantityRequest> quantityValidator,
+        IValidator<VoidOrderRequest> voidValidator)
     {
         _orderRepository = orderRepository;
         _tableRepository = tableRepository;
@@ -39,6 +42,7 @@ public class OrderService : IOrderService
         _openValidator = openValidator;
         _addItemValidator = addItemValidator;
         _quantityValidator = quantityValidator;
+        _voidValidator = voidValidator;
     }
 
 
@@ -81,6 +85,9 @@ public class OrderService : IOrderService
         _orderRepository.Add(order);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Opening an order can seat the table: the floor refreshes on OrderChanged.
+        await _kitchenNotifier.OrderChangedAsync(order.Id, [], cancellationToken);
         
         return order.ToResponse(table.TableNumber);
     }
@@ -114,8 +121,22 @@ public class OrderService : IOrderService
         ChangeAsync(orderId, o => o.RemoveItem(itemId), cancellationToken);
 
 
-    public Task<OrderResponse> SendRoundAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, o => o.SendRound(), cancellationToken);
+    public async Task<OrderResponse> SendRoundAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
+
+        // Availability is checked again at send time: the kitchen may have 86'd an item
+        // after the waiter added it.
+        var draftMenuItemIds = order.Items
+            .Where(i => i.Status == OrderItemStatus.Draft)
+            .Select(i => i.MenuItemId)
+            .Distinct()
+            .ToList();
+
+        var unavailable = await _menuItemRepository.GetUnavailableIdsAsync(draftMenuItemIds, cancellationToken);
+
+        return await ApplyAsync(order, o => o.SendRound(unavailable), cancellationToken);
+    }
 
     public Task<OrderResponse> FireNextCourseAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.FireNextCourse(), cancellationToken);
@@ -150,9 +171,20 @@ public class OrderService : IOrderService
     public Task<OrderResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.Cancel(), cancellationToken);
 
+    public async Task<OrderResponse> VoidAsync(Guid orderId, VoidOrderRequest request, CancellationToken cancellationToken = default)
+    {
+        await _voidValidator.ValidateAndThrowAsync(request, cancellationToken);
+        return await ChangeAsync(orderId, o => o.Void(request.Reason), cancellationToken);
+    }
+
     private async Task<OrderResponse> ChangeAsync(Guid orderId, Action<Order> change, CancellationToken cancellationToken)
     {
         var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
+        return await ApplyAsync(order, change, cancellationToken);
+    }
+
+    private async Task<OrderResponse> ApplyAsync(Order order, Action<Order> change, CancellationToken cancellationToken)
+    {
         change(order);
         
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -175,10 +207,11 @@ public class OrderService : IOrderService
         return order.ToResponse(tableNumber);
     }
 
+    // "261207-001": restaurant's local date + running number for that day
     private async Task<string> GenerateOrderNumberAsync(CancellationToken cancellationToken)
     {
-        var todayUtc = DateTime.UtcNow.Date;
-        var count = await _orderRepository.CountCreatedSinceAsync(todayUtc, cancellationToken);
-        return $"{todayUtc:yyMMdd}-{count + 1:D3}";
+        var today = RestaurantClock.Today;
+        var count = await _orderRepository.CountCreatedSinceAsync(RestaurantClock.StartOfDayUtc(today), cancellationToken);
+        return $"{today:yyMMdd}-{count + 1:D3}";
     }
 }

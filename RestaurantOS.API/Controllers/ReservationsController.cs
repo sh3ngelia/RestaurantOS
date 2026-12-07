@@ -29,6 +29,7 @@ public class ReservationsController : ControllerBase
         Ok(await _reservationService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
+    [ProducesResponseType<ReservationResponse>(StatusCodes.Status201Created)]
     public async Task<ActionResult<ReservationResponse>> Create(CreateReservationRequest request, CancellationToken cancellationToken)
     {
         var response = await _reservationService.CreateAsync(request, cancellationToken);

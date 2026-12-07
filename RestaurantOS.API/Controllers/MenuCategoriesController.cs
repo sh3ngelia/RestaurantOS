@@ -24,6 +24,7 @@ public class MenuCategoriesController : ControllerBase
     }
 
     [HttpPost]
+    [ProducesResponseType<MenuCategoryResponse>(StatusCodes.Status201Created)]
     [Authorize(Roles = nameof(UserRole.Manager))]
     public async Task<ActionResult<MenuCategoryResponse>> Create(
         CreateMenuCategoryRequest request,
@@ -44,6 +45,7 @@ public class MenuCategoriesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [Authorize(Roles = nameof(UserRole.Manager))]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

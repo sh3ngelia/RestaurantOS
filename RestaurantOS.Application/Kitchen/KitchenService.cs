@@ -1,4 +1,5 @@
-﻿using RestaurantOS.Application.Common.Exceptions;
+﻿using RestaurantOS.Application.Common;
+using RestaurantOS.Application.Common.Exceptions;
 using RestaurantOS.Application.Common.Interfaces;
 using RestaurantOS.Application.Menu;
 using RestaurantOS.Domain.Entities;
@@ -55,6 +56,27 @@ public class KitchenService : IKitchenService
             throw new ForbiddenException("Only managers can view all stations at once.");
 
         return await BuildTicketsAsync(null, null, OverviewStatuses, cancellationToken);
+    }
+
+    public async Task<KitchenStatsResponse> GetStatsAsync(
+        PreparationStation? stationType,
+        CancellationToken cancellationToken = default)
+    {
+        if (stationType is { } type)
+            EnsureCanView(type);
+        else if (!_currentUser.IsInRole(UserRole.Manager))
+            throw new ForbiddenException("Only managers can view stats for all stations at once.");
+
+        var times = await _orderRepository.GetTicketTimesSinceAsync(
+            RestaurantClock.StartOfDayUtc(RestaurantClock.Today),
+            stationType,
+            cancellationToken);
+
+        if (times.Count == 0)
+            return new KitchenStatsResponse(0, null);
+
+        var averageSeconds = times.Average(t => (t.ReadyAt - t.FiredAt).TotalSeconds);
+        return new KitchenStatsResponse(times.Count, (int)Math.Round(averageSeconds));
     }
 
     private void EnsureCanView(PreparationStation type)

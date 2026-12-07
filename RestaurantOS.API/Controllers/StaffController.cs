@@ -26,6 +26,7 @@ public class StaffController : ControllerBase
         Ok(await _staffService.GetByIdAsync(id, ct));
 
     [HttpPost]
+    [ProducesResponseType<StaffResponse>(StatusCodes.Status201Created)]
     public async Task<ActionResult<StaffResponse>> Create(CreateStaffRequest request, CancellationToken ct)
     {
         var response = await _staffService.CreateAsync(request, ct);
@@ -49,6 +50,7 @@ public class StaffController : ControllerBase
         Ok(await _staffService.ActivateAsync(id, ct));
 
     [HttpPost("{id:guid}/reset-password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> ResetPassword(Guid id, ResetPasswordRequest request, CancellationToken ct)
     {
         await _staffService.ResetPasswordAsync(id, request, ct);

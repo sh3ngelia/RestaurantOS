@@ -48,5 +48,25 @@ public class OrderRepository : IOrderRepository
                                          (stationType == null || i.StationType == stationType)))
             .ToListAsync(cancellationToken);
 
+    public async Task<int> CountOpenByWaiterAsync(Guid waiterId, CancellationToken cancellationToken = default) =>
+        await _context.Orders.CountAsync(o => o.WaiterId == waiterId && o.Status == OrderStatus.Opened, cancellationToken);
+
+    public async Task<IReadOnlyList<(DateTime FiredAt, DateTime ReadyAt)>> GetTicketTimesSinceAsync(
+        DateTime sinceUtc,
+        PreparationStation? stationType,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await _context.OrderItems
+            .AsNoTracking()
+            .Where(i => i.FiredAt != null &&
+                        i.ReadyAt != null &&
+                        i.ReadyAt >= sinceUtc &&
+                        (stationType == null || i.StationType == stationType))
+            .Select(i => new { FiredAt = i.FiredAt!.Value, ReadyAt = i.ReadyAt!.Value })
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(r => (r.FiredAt, r.ReadyAt)).ToList();
+    }
+
     public void Add(Order order) => _context.Orders.Add(order);
 }

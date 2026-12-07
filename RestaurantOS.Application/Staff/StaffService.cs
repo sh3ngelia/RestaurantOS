@@ -9,6 +9,7 @@ namespace RestaurantOS.Application.Staff;
 public class StaffService : IStaffService
 {
     private readonly IUserRepository _userRepository;
+    private readonly IOrderRepository _orderRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUser;
@@ -19,6 +20,7 @@ public class StaffService : IStaffService
 
     public StaffService(
         IUserRepository userRepository,
+        IOrderRepository orderRepository,
         IPasswordHasher passwordHasher,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUser,
@@ -28,6 +30,7 @@ public class StaffService : IStaffService
         IValidator<ResetPasswordRequest> passwordValidator)
     {
         _userRepository = userRepository;
+        _orderRepository = orderRepository;
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
@@ -101,6 +104,10 @@ public class StaffService : IStaffService
     {
         var user = await GetUserOrThrowAsync(id, cancellationToken);
         EnsureNotSelf(user, "deactivate your own account");
+
+        var openOrders = await _orderRepository.CountOpenByWaiterAsync(user.Id, cancellationToken);
+        if (openOrders > 0)
+            throw new ConflictException($"{user.FullName} still has {openOrders} open order(s). Close them before deactivating the account.");
 
         if (user.Role == UserRole.Manager)
             await EnsureNotLastActiveManagerAsync(user, cancellationToken);

@@ -94,6 +94,7 @@ export type OrderAction =
   | { type: 'item'; itemId: string; action: ItemAction }
   | { type: 'close' }
   | { type: 'cancel' }
+  | { type: 'void'; reason: string }
 
 /**
  * What the order will look like after the action, or null to wait for the server.
@@ -137,6 +138,8 @@ function run(order: Order, action: OrderAction): Promise<Order> {
       return ordersApi.close(order.id)
     case 'cancel':
       return ordersApi.cancel(order.id)
+    case 'void':
+      return ordersApi.voidOrder(order.id, action.reason)
   }
 }
 
@@ -167,7 +170,7 @@ export function useOrderAction() {
     onSuccess: (updated, { action }) => {
       storeOrder(queryClient, updated)
       // The floor shows order summaries; ending an order may also change the table.
-      if (action.type === 'close' || action.type === 'cancel') {
+      if (action.type === 'close' || action.type === 'cancel' || action.type === 'void') {
         void queryClient.invalidateQueries({ queryKey: tableKeys.all })
       }
     },

@@ -23,4 +23,11 @@ public class KitchenController : ControllerBase
     [FromQuery] PreparationStation? type,
     CancellationToken ct) =>
     Ok(await _kitchenService.GetTicketsAsync(stationId, type, ct));
+
+    // GET api/kitchen/stats?type=Kitchen — today's average time from fired to ready
+    [HttpGet("stats")]
+    public async Task<ActionResult<KitchenStatsResponse>> GetStats(
+        [FromQuery] PreparationStation? type,
+        CancellationToken ct) =>
+        Ok(await _kitchenService.GetStatsAsync(type, ct));
 }

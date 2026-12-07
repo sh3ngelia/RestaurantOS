@@ -10,6 +10,7 @@ public class MenuCategoryService : IMenuCategoryService
     private readonly IMenuCategoryRepository _categoryRepository;
     private readonly IMenuItemRepository _itemRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IKitchenNotifier _notifier;
     private readonly IValidator<CreateMenuCategoryRequest> _createValidator;
     private readonly IValidator<UpdateMenuCategoryRequest> _updateValidator;
 
@@ -17,12 +18,14 @@ public class MenuCategoryService : IMenuCategoryService
         IMenuCategoryRepository categoryRepository,
         IMenuItemRepository itemRepository,
         IUnitOfWork unitOfWork,
+        IKitchenNotifier notifier,
         IValidator<CreateMenuCategoryRequest> createValidator,
         IValidator<UpdateMenuCategoryRequest> updateValidator)
     {
         _categoryRepository = categoryRepository;
         _itemRepository = itemRepository;
         _unitOfWork = unitOfWork;
+        _notifier = notifier;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -46,6 +49,7 @@ public class MenuCategoryService : IMenuCategoryService
         _categoryRepository.Add(category);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
 
         return category.ToResponse();
     }
@@ -66,6 +70,7 @@ public class MenuCategoryService : IMenuCategoryService
         category.Update(request.Name.Trim(), request.Description, request.DisplayOrder);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
 
         return category.ToResponse();
     }
@@ -81,5 +86,6 @@ public class MenuCategoryService : IMenuCategoryService
         category.SoftDelete();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifier.MenuChangedAsync(cancellationToken);
     }
 }

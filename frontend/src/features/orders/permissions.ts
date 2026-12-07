@@ -10,6 +10,8 @@ export interface OrderPermissions {
    * Kitchen Display; the order screen offers it to the Manager too, for covering the pass.
    */
   canProduce: boolean
+  /** Void an order after items were sent (Manager only on the API). */
+  canVoid: boolean
 }
 
 /** Mirrors the API's [Authorize(Roles = …)] attributes; the server still enforces them. */
@@ -17,6 +19,7 @@ export function getOrderPermissions(role: Role): OrderPermissions {
   return {
     canTakeOrders: getModule('orders')?.roles.includes(role) ?? false,
     canProduce: role === 'Manager',
+    canVoid: role === 'Manager',
   }
 }
 

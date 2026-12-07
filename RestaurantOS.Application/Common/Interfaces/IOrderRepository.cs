@@ -27,5 +27,14 @@ public interface IOrderRepository
      OrderItemStatus[] statuses,
      CancellationToken cancellationToken = default);
 
+    Task<int> CountOpenByWaiterAsync(
+        Guid waiterId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<(DateTime FiredAt, DateTime ReadyAt)>> GetTicketTimesSinceAsync(
+        DateTime sinceUtc,
+        PreparationStation? stationType,
+        CancellationToken cancellationToken = default);
+
     void Add(Order order);
 }

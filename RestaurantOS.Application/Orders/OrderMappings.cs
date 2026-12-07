@@ -37,5 +37,6 @@ public static class OrderMappings
             order.CurrentCourse,
             order.TotalAmount,
             order.CreatedAt,
-            order.Items.OrderBy(i => i.CreatedAt).Select(i => i.ToResponse()).ToList());
+            order.Items.OrderBy(i => i.CreatedAt).Select(i => i.ToResponse()).ToList(),
+            order.VoidReason);
 }

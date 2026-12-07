@@ -1,0 +1,26 @@
+﻿namespace RestaurantOS.Application.Common;
+
+// The database stores UTC. "Today" for the restaurant means today in Berlin,
+// so order numbers and daily stats roll over at local midnight, not at 00:00 UTC.
+public static class RestaurantClock
+{
+    private static readonly TimeZoneInfo BerlinTimeZone = FindTimeZone();
+
+    public static DateTime Today => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, BerlinTimeZone).Date;
+
+    // Local midnight of the given day, converted to UTC for database queries.
+    public static DateTime StartOfDayUtc(DateTime localDate) =>
+        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDate.Date, DateTimeKind.Unspecified), BerlinTimeZone);
+
+    private static TimeZoneInfo FindTimeZone()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("W. Europe Standard Time");
+        }
+    }
+}
