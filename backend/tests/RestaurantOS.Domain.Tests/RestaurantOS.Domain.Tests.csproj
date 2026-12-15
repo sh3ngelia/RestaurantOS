@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\RestaurantOS.Domain\RestaurantOS.Domain.csproj" />
+    <ProjectReference Include="..\..\src\RestaurantOS.Domain\RestaurantOS.Domain.csproj" />
   </ItemGroup>
 
 </Project>

@@ -108,25 +108,25 @@ PostgreSQL runs on `localhost:5432`, pgAdmin on http://localhost:5050.
 **2. Configure secrets** (stored with User Secrets, never committed)
 
 ```bash
-cd RestaurantOS.API
+cd backend/src/RestaurantOS.API
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=restaurantos;Username=postgres;Password=postgres"
 dotnet user-secrets set "JwtSettings:Secret" "<a long random string, at least 64 characters>"
 dotnet user-secrets set "Seed:ManagerEmail" "manager@restaurantos.local"
 dotnet user-secrets set "Seed:ManagerPassword" "<choose a password>"
 dotnet user-secrets set "Seed:StaffPassword" "<choose a password>"
-cd ..
+cd ../../..
 ```
 
 **3. Create the database schema**
 
 ```bash
-dotnet ef database update --project RestaurantOS.Infrastructure --startup-project RestaurantOS.API
+dotnet ef database update --project backend/src/RestaurantOS.Infrastructure --startup-project backend/src/RestaurantOS.API
 ```
 
 **4. Run the API**
 
 ```bash
-dotnet run --project RestaurantOS.API --launch-profile https
+dotnet run --project backend/src/RestaurantOS.API --launch-profile https
 ```
 
 The API runs on https://localhost:7219, with Swagger UI at https://localhost:7219/swagger. In Development, the first start fills the empty database with a demo restaurant: 6 stations, 5 menu categories, 16 dishes with allergens, 8 tables and the staff accounts below.
@@ -178,12 +178,18 @@ Full, interactive documentation is available in Swagger UI while the API is runn
 
 ```
 RestaurantOS/
-├── RestaurantOS.Domain/          entities, enums, business rules
-├── RestaurantOS.Application/     services, DTOs, validators, interfaces
-├── RestaurantOS.Infrastructure/  EF Core, migrations, repositories, JWT, seeders
-├── RestaurantOS.API/             controllers, SignalR hub, error handling
-├── frontend/                     React client (details in frontend/README.md)
-└── docker-compose.yml            PostgreSQL and pgAdmin
+├── backend/
+│   ├── RestaurantOS.slnx
+│   ├── src/
+│   │   ├── RestaurantOS.Domain/            entities, enums, business rules
+│   │   ├── RestaurantOS.Application/       services, DTOs, validators, interfaces
+│   │   ├── RestaurantOS.Infrastructure/    EF Core, migrations, repositories, JWT, seeders
+│   │   └── RestaurantOS.API/               controllers, SignalR hub, error handling
+│   └── tests/
+│       ├── RestaurantOS.Domain.Tests/      unit tests for the domain rules
+│       └── RestaurantOS.IntegrationTests/  API tests against PostgreSQL (Testcontainers)
+├── frontend/                               React client (details in frontend/README.md)
+└── docker-compose.yml                      PostgreSQL and pgAdmin
 ```
 
 ---

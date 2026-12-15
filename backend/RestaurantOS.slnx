@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="../docker-compose.yml" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/RestaurantOS.API/RestaurantOS.API.csproj" />
+    <Project Path="src/RestaurantOS.Application/RestaurantOS.Application.csproj" />
+    <Project Path="src/RestaurantOS.Domain/RestaurantOS.Domain.csproj" />
+    <Project Path="src/RestaurantOS.Infrastructure/RestaurantOS.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RestaurantOS.Domain.Tests/RestaurantOS.Domain.Tests.csproj" />
+    <Project Path="tests/RestaurantOS.IntegrationTests/RestaurantOS.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\RestaurantOS.API\RestaurantOS.API.csproj" />
+    <ProjectReference Include="..\..\src\RestaurantOS.API\RestaurantOS.API.csproj" />
   </ItemGroup>
 
 </Project>
