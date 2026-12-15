@@ -1,5 +1,7 @@
 # RestaurantOS
 
+[![CI](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml/badge.svg)](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml)
+
 A restaurant management system for a full evening of service: from the reservation book to the closed bill, with live kitchen and bar displays and a separate view for every role in the restaurant.
 
 **Backend:** C# · ASP.NET Core (.NET 10) · EF Core · PostgreSQL · SignalR
