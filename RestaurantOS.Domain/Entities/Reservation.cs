@@ -130,7 +130,7 @@ public class Reservation : BaseEntity
 
     private static void ValidateReservationTime(DateTime reservationTime, DateTime utcNow)
     {
-        if (reservationTime < utcNow)
+        if (reservationTime <= utcNow)
             throw new DomainException("Reservation time must be in the future");
     }
 }

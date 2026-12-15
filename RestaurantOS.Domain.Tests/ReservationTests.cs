@@ -1,5 +1,6 @@
 ﻿using RestaurantOS.Domain.Common;
 using RestaurantOS.Domain.Entities;
+using RestaurantOS.Domain.Enums;
 using static RestaurantOS.Domain.Tests.TestData;
 
 namespace RestaurantOS.Domain.Tests;
@@ -13,6 +14,13 @@ public class ReservationTests
     {
         Assert.Throws<DomainException>(() =>
             new Reservation(Guid.NewGuid(), "Nino", "0176 1234567", 2, Now.AddMinutes(-1), Now, createdByUserId: Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void Constructor_TimeEqualToNow_Throws()
+    {
+        Assert.Throws<DomainException>(() =>
+            new Reservation(Guid.NewGuid(), "Nino", "0176 1234567", 2, Now, Now, createdByUserId: Guid.NewGuid()));
     }
 
     [Fact]

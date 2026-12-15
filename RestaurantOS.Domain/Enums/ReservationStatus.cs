@@ -1,4 +1,6 @@
-﻿public enum ReservationStatus
+﻿namespace RestaurantOS.Domain.Enums;
+
+public enum ReservationStatus
 {
     Pending = 1,
     Confirmed = 2,

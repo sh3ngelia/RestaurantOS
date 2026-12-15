@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Time.Testing;
 using RestaurantOS.Application.Reservations;
+using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.IntegrationTests;
 
