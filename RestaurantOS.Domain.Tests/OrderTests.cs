@@ -1,0 +1,123 @@
+﻿using RestaurantOS.Domain.Common;
+using RestaurantOS.Domain.Enums;
+using static RestaurantOS.Domain.Tests.TestData;
+
+namespace RestaurantOS.Domain.Tests;
+
+public class OrderTests
+{
+    [Fact]
+    public void AddItem_NewItem_IsDraftUntilSent()
+    {
+        var order = DineInOrder();
+        var dish = Dish("Khachapuri", 12.50m, Kitchen());
+
+        var item = order.AddItem(dish, 2, Course.Main);
+
+        Assert.Equal(OrderItemStatus.Draft, item.Status);
+        Assert.Equal(25.00m, order.TotalAmount);
+    }
+
+    [Fact]
+    public void AddItem_SoldOutItem_Throws()
+    {
+        var order = DineInOrder();
+        var dish = Dish("Khachapuri", 12.50m, Kitchen());
+        dish.MakeUnavailable();
+
+        Assert.Throws<DomainException>(() => order.AddItem(dish, 1, Course.Main));
+    }
+
+    [Fact]
+    public void SendRound_StarterAndMain_MainIsHeld()
+    {
+        var order = DineInOrder();
+        var kitchen = Kitchen();
+        var starter = order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Starter);
+        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Main);
+
+        order.SendRound([]);
+
+        Assert.Equal(OrderItemStatus.Pending, starter.Status);
+        Assert.Equal(OrderItemStatus.Held, main.Status);
+    }
+
+    [Fact]
+    public void SendRound_BarItem_FiresImmediately()
+    {
+        var order = DineInOrder();
+        order.AddItem(Dish("Soup", 8m, Kitchen()), 1, Course.Starter);
+        var drink = order.AddItem(Dish("Wine", 9m, Bar()), 1, Course.Main);
+
+        order.SendRound([]);
+
+        Assert.Equal(OrderItemStatus.Pending, drink.Status);
+    }
+
+    [Fact]
+    public void FireNextCourse_HeldMains_BecomePending()
+    {
+        var order = DineInOrder();
+        var kitchen = Kitchen();
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Starter);
+        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Main);
+        order.SendRound([]);
+
+        order.FireNextCourse();
+
+        Assert.Equal(OrderItemStatus.Pending, main.Status);
+        Assert.Equal(Course.Main, order.CurrentCourse);
+    }
+
+    [Fact]
+    public void SendRound_ItemSoldOutAfterAdding_Throws()
+    {
+        var order = DineInOrder();
+        var dish = Dish("Khachapuri", 12.50m, Kitchen());
+        order.AddItem(dish, 1, Course.Main);
+
+        var ex = Assert.Throws<DomainException>(() => order.SendRound([dish.Id]));
+
+        Assert.Contains("Khachapuri", ex.Message);
+    }
+
+    [Fact]
+    public void Close_ItemNotServed_Throws()
+    {
+        var order = DineInOrder();
+        order.AddItem(Dish("Steak", 30m, Kitchen()), 1, Course.Main);
+        order.SendRound([]);
+
+        Assert.Throws<DomainException>(() => order.Close());
+    }
+
+    [Fact]
+    public void Void_ReadyItem_IsCancelled_ServedStays()
+    {
+        var order = DineInOrder();
+        var kitchen = Kitchen();
+        var served = order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Main);
+        var ready = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Main);
+        order.SendRound([]);
+        order.MarkItemReady(served.Id);
+        order.MarkItemServed(served.Id);
+        order.MarkItemReady(ready.Id);
+
+        order.Void("Guests left");
+
+        Assert.Equal(OrderItemStatus.Served, served.Status);
+        Assert.Equal(OrderItemStatus.Cancelled, ready.Status);
+        Assert.Equal(OrderStatus.Cancelled, order.Status);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void AddItem_InvalidQuantity_Throws(int quantity)
+    {
+        var order = DineInOrder();
+        var dish = Dish("Steak", 30m, Kitchen());
+
+        Assert.Throws<DomainException>(() => order.AddItem(dish, quantity, Course.Main));
+    }
+}
