@@ -1,0 +1,91 @@
+﻿using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.Testing;
+using RestaurantOS.Application.Authentication;
+using RestaurantOS.Application.Menu;
+using RestaurantOS.Application.Orders;
+using RestaurantOS.Application.Stations;
+using RestaurantOS.Application.Tables;
+using RestaurantOS.Domain.Enums;
+
+namespace RestaurantOS.IntegrationTests;
+
+public abstract class ApiTestBase
+{
+    protected const string Manager = ApiFactory.ManagerEmail;
+    protected const string Host = "sara@restaurantos.local";
+    protected const string Waiter = "lukas@restaurantos.local";
+    protected const string Kitchen = "mia@restaurantos.local";
+
+    protected static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    protected ApiTestBase(ApiFactory factory)
+    {
+        Factory = factory;
+    }
+
+    protected ApiFactory Factory { get; }
+
+    protected Task<HttpClient> LoginAsync(string email) => LoginAsync(Factory, email);
+
+    protected static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> factory, string email)
+    {
+        var client = factory.CreateClient();
+        var password = email == Manager ? ApiFactory.ManagerPassword : ApiFactory.StaffPassword;
+
+        var auth = await PostAsync<AuthResponse>(client, "/api/auth/login", new LoginRequest(email, password));
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        return client;
+    }
+
+    protected async Task<TableResponse> CreateTableAsync()
+    {
+        var manager = await LoginAsync(Manager);
+        return await PostAsync<TableResponse>(manager, "/api/tables", new CreateTableRequest(Factory.NextTableNumber(), 4));
+    }
+
+    protected async Task<MenuItemResponse> CreateDishAsync(string name)
+    {
+        var manager = await LoginAsync(Manager);
+        var stations = await manager.GetFromJsonAsync<List<StationResponse>>("/api/stations", Json);
+        var categories = await manager.GetFromJsonAsync<List<MenuCategoryResponse>>("/api/menu/categories", Json);
+
+        var request = new CreateMenuItemRequest(
+            $"{name} {Guid.NewGuid().ToString("N")[..6]}",
+            null,
+            12.50m,
+            categories![0].Id,
+            stations!.First(s => s.Type == PreparationStation.Kitchen).Id,
+            10,
+            null);
+
+        return await PostAsync<MenuItemResponse>(manager, "/api/menu/items", request);
+    }
+
+    protected static Task<OrderResponse> OpenOrderAsync(HttpClient waiter, Guid tableId) =>
+        PostAsync<OrderResponse>(waiter, "/api/orders", new OpenOrderRequest(tableId, null));
+
+    protected static Task<OrderResponse> AddItemAsync(HttpClient waiter, Guid orderId, Guid menuItemId) =>
+        PostAsync<OrderResponse>(waiter, $"/api/orders/{orderId}/items", new AddOrderItemRequest(menuItemId, 1, Course.Main, null, null));
+
+    protected static async Task<T> PostAsync<T>(HttpClient client, string url, object? body = null)
+    {
+        var response = body is null
+            ? await client.PostAsync(url, null)
+            : await client.PostAsJsonAsync(url, body, Json);
+
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"POST {url} returned {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+
+        return await ReadAsync<T>(response);
+    }
+
+    protected static async Task<T> ReadAsync<T>(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<T>(Json))!;
+}

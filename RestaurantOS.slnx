@@ -7,4 +7,5 @@
   <Project Path="RestaurantOS.Domain.Tests/RestaurantOS.Domain.Tests.csproj" />
   <Project Path="RestaurantOS.Domain/RestaurantOS.Domain.csproj" />
   <Project Path="RestaurantOS.Infrastructure/RestaurantOS.Infrastructure.csproj" />
+  <Project Path="RestaurantOS.IntegrationTests/RestaurantOS.IntegrationTests.csproj" />
 </Solution>
