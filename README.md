@@ -8,7 +8,7 @@ A restaurant management system for a full evening of service: from the reservati
 
 **Frontend:** React · TypeScript · Vite · Tailwind CSS
 
-> Learning project, in development since September 2026. Current version: **v1.0**.
+> Learning project, in development since September 2026. Current version: **v1.1**.
 
 <!-- Screenshots: save images in docs/screenshots/ and link them here, for example:
 ![Kitchen display](docs/screenshots/kitchen-display.png)
@@ -156,6 +156,17 @@ To see the live updates, sign in with different roles side by side, for example 
 
 ---
 
+## Running the tests
+
+Docker must be running: the integration tests start their own PostgreSQL container with Testcontainers. They don't use your database or your User Secrets.
+
+```bash
+cd backend
+dotnet test
+```
+
+---
+
 ## API overview
 
 | Endpoint | Purpose |
@@ -198,10 +209,12 @@ RestaurantOS/
 
 **v1.0 (done):** the complete service flow, from reservation to closed bill, with live kitchen and bar displays.
 
+**v1.1 (done):** domain unit tests and PostgreSQL integration tests (37 tests), CI with GitHub Actions, and the backend moved to `backend/src` and `backend/tests`.
+
 Next:
 
-- [ ] Automated tests: xUnit for the domain rules, integration tests with Testcontainers
-- [ ] Continuous integration with GitHub Actions
+- [x] Automated tests: xUnit for the domain rules, integration tests with Testcontainers
+- [x] Continuous integration with GitHub Actions
 - [ ] Deployment (Docker, EU hosting)
 - [ ] Refresh tokens and rate limiting on sign-in
 - [ ] Payments: cash and card, split bills, tips, end-of-day close (a real POS in Germany also needs a certified TSE under KassenSichV)
