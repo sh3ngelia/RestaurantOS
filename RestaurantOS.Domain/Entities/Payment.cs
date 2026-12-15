@@ -14,14 +14,14 @@ public class Payment : BaseEntity
     public string? Notes { get; private set; }
 
     private Payment() { }
-    public Payment(Guid orderId, decimal amount, PaymentMethod method, Guid? receivedByUserId = null, string? notes = null)
+    public Payment(Guid orderId, decimal amount, PaymentMethod method, DateTime utcNow, Guid? receivedByUserId = null, string? notes = null)
     {
         ValidateAmount(amount);
         OrderId = orderId;
         Amount = amount;
         Method = method;
         ReceivedByUserId = receivedByUserId;
-        PaidAt = DateTime.UtcNow;
+        PaidAt = utcNow;
         Notes = notes;
     }
 

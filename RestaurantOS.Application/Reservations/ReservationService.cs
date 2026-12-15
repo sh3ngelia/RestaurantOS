@@ -18,6 +18,7 @@ public class ReservationService : IReservationService
     private readonly IValidator<CreateReservationRequest> _createValidator;
     private readonly IValidator<UpdateReservationGuestInfoRequest> _guestInfoValidator;
     private readonly IValidator<RescheduleReservationRequest> _rescheduleValidator;
+    private readonly TimeProvider _timeProvider;
 
     public ReservationService(
         IReservationRepository reservationRepository,
@@ -27,7 +28,8 @@ public class ReservationService : IReservationService
         ICurrentUserService currentUser,
         IValidator<CreateReservationRequest> createValidator,
         IValidator<UpdateReservationGuestInfoRequest> guestInfoValidator,
-        IValidator<RescheduleReservationRequest> rescheduleValidator)
+        IValidator<RescheduleReservationRequest> rescheduleValidator,
+        TimeProvider timeProvider)
     {
         _reservationRepository = reservationRepository;
         _tableRepository = tableRepository;
@@ -37,6 +39,7 @@ public class ReservationService : IReservationService
         _createValidator = createValidator;
         _guestInfoValidator = guestInfoValidator;
         _rescheduleValidator = rescheduleValidator;
+        _timeProvider = timeProvider;
     }
 
     public async Task<IReadOnlyList<ReservationResponse>> GetInRangeAsync(
@@ -79,6 +82,7 @@ public class ReservationService : IReservationService
             request.GuestPhoneNumber.Trim(),
             request.GuestCount,
             timeUtc,
+            _timeProvider.GetUtcNow().UtcDateTime,
             request.Notes,
             createdByUserId: _currentUser.UserId);
 
@@ -120,7 +124,7 @@ public class ReservationService : IReservationService
         if (await _reservationRepository.HasOverlapAsync(reservation.TableId, timeUtc, BookingWindow, id, cancellationToken))
             throw new ConflictException($"Table {reservation.Table.TableNumber} is already booked around that time.");
 
-        reservation.Reschedule(timeUtc);
+        reservation.Reschedule(timeUtc, _timeProvider.GetUtcNow().UtcDateTime);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.FloorChangedAsync(cancellationToken);
@@ -134,7 +138,7 @@ public class ReservationService : IReservationService
         ChangeStatusAsync(id, r => r.Cancel(), cancellationToken);
 
     public Task<ReservationResponse> MarkNoShowAsync(Guid id, CancellationToken cancellationToken = default) =>
-        ChangeStatusAsync(id, r => r.MarkAsNoShow(), cancellationToken);
+        ChangeStatusAsync(id, r => r.MarkAsNoShow(_timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
 
 public async Task<ReservationResponse> ArriveAsync(Guid id, CancellationToken cancellationToken = default)
     {

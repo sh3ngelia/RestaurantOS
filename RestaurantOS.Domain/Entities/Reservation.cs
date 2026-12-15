@@ -23,12 +23,13 @@ public class Reservation : BaseEntity
         string guestPhoneNumber,
         int guestCount,
         DateTime reservationTime,
+        DateTime utcNow,
         string? notes = null,
         Guid? createdByUserId = null,
         Guid? customerId = null)
     {
         ValidateGuestInfo(guestName, guestPhoneNumber, guestCount);
-        ValidateReservationTime(reservationTime);
+        ValidateReservationTime(reservationTime, utcNow);
 
         if (!createdByUserId.HasValue && !customerId.HasValue)
             throw new DomainException("Reservation must have either a creator or a customer");
@@ -73,21 +74,21 @@ public class Reservation : BaseEntity
         MarkAsUpdated();
     }
 
-    public void MarkAsNoShow()
+    public void MarkAsNoShow(DateTime utcNow)
     {
         if (Status != ReservationStatus.Confirmed)
             throw new DomainException("Only confirmed reservations can be marked as no-show");
-        if (DateTime.UtcNow < ReservationTime)
+        if (utcNow < ReservationTime)
             throw new DomainException("Cannot mark a reservation as no-show before its time.");
 
         Status = ReservationStatus.NoShow;
         MarkAsUpdated();
     }
 
-    public void Reschedule(DateTime newReservationTime)
+    public void Reschedule(DateTime newReservationTime, DateTime utcNow)
     {
         EnsureNotFinalized("reschedule");
-        ValidateReservationTime(newReservationTime);
+        ValidateReservationTime(newReservationTime, utcNow);
 
         ReservationTime = newReservationTime;
         MarkAsUpdated();
@@ -127,9 +128,9 @@ public class Reservation : BaseEntity
             throw new DomainException("Guest count must be greater than zero");
     }
 
-    private static void ValidateReservationTime(DateTime reservationTime)
+    private static void ValidateReservationTime(DateTime reservationTime, DateTime utcNow)
     {
-        if (reservationTime < DateTime.UtcNow)
+        if (reservationTime < utcNow)
             throw new DomainException("Reservation time must be in the future");
     }
 }

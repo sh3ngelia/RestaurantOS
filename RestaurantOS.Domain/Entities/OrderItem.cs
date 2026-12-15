@@ -69,14 +69,14 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
-    internal void Send(bool fireNow)
+    internal void Send(bool fireNow, DateTime utcNow)
     {
         if (Status != OrderItemStatus.Draft)
             throw new DomainException("Only new items can be sent.");
 
         if (fireNow)
         {
-            Fire();
+            Fire(utcNow);
             return;
         }
 
@@ -84,13 +84,13 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
-    internal void Fire()
+    internal void Fire(DateTime utcNow)
     {
         if (Status is not (OrderItemStatus.Draft or OrderItemStatus.Held))
             throw new DomainException("Only new or held items can be fired.");
 
         Status = OrderItemStatus.Pending;
-        FiredAt = DateTime.UtcNow;
+        FiredAt = utcNow;
         MarkAsUpdated();
     }
 
@@ -103,13 +103,13 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
-    internal void MarkAsReady()
+    internal void MarkAsReady(DateTime utcNow)
     {
         if (Status is not (OrderItemStatus.Pending or OrderItemStatus.InProgress))
             throw new DomainException("Only fired or in-progress items can be marked as ready.");
 
         Status = OrderItemStatus.Ready;
-        ReadyAt = DateTime.UtcNow;
+        ReadyAt = utcNow;
         MarkAsUpdated();
     }
 

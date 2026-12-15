@@ -4,7 +4,7 @@ namespace RestaurantOS.Application.Reservations.Validators;
 
 public class CreateReservationRequestValidator : AbstractValidator<CreateReservationRequest>
 {
-    public CreateReservationRequestValidator()
+    public CreateReservationRequestValidator(TimeProvider timeProvider)
     {
         RuleFor(x => x.TableId)
             .NotEmpty().WithMessage("Table is required.");
@@ -21,7 +21,7 @@ public class CreateReservationRequestValidator : AbstractValidator<CreateReserva
             .InclusiveBetween(1, 30).WithMessage("Guest count must be between 1 and 30.");
 
         RuleFor(x => x.ReservationTime)
-            .Must(time => time > DateTimeOffset.UtcNow).WithMessage("Reservation time must be in the future.");
+            .Must(time => time > timeProvider.GetUtcNow()).WithMessage("Reservation time must be in the future.");
 
         RuleFor(x => x.Notes)
             .MaximumLength(1000);

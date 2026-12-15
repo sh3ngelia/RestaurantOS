@@ -76,7 +76,7 @@ public class Order : BaseEntity
     public void UpdateItemQuantity(Guid itemId, int quantity) =>
         ChangeItem(itemId, i => i.UpdateQuantity(quantity));
 
-    public void SendRound(IReadOnlyCollection<Guid> unavailableMenuItemIds)
+    public void SendRound(IReadOnlyCollection<Guid> unavailableMenuItemIds, DateTime utcNow)
     {
         EnsureOpen();
 
@@ -102,13 +102,13 @@ public class Order : BaseEntity
         foreach (var item in drafts)
         {
             var fireNow = item.FiresImmediately || item.Course <= CurrentCourse;
-            item.Send(fireNow);
+            item.Send(fireNow, utcNow);
         }
 
         MarkAsUpdated();
     }
 
-    public void FireNextCourse()
+    public void FireNextCourse(DateTime utcNow)
     {
         EnsureOpen();
 
@@ -120,13 +120,13 @@ public class Order : BaseEntity
         CurrentCourse = nextCourse;
 
         foreach (var item in held.Where(i => i.Course <= nextCourse))
-            item.Fire();
+            item.Fire(utcNow);
 
         MarkAsUpdated();
     }
 
     public void StartItem(Guid itemId) => ChangeItem(itemId, i => i.StartPreparation());
-    public void MarkItemReady(Guid itemId) => ChangeItem(itemId, i => i.MarkAsReady());
+    public void MarkItemReady(Guid itemId, DateTime utcNow) => ChangeItem(itemId, i => i.MarkAsReady(utcNow));
     public void MarkItemServed(Guid itemId) => ChangeItem(itemId, i => i.MarkAsServed());
     public void CancelItem(Guid itemId) => ChangeItem(itemId, i => i.Cancel());
 

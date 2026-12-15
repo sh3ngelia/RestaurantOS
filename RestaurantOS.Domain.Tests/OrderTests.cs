@@ -36,7 +36,7 @@ public class OrderTests
         var starter = order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Starter);
         var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Main);
 
-        order.SendRound([]);
+        order.SendRound([], Now);
 
         Assert.Equal(OrderItemStatus.Pending, starter.Status);
         Assert.Equal(OrderItemStatus.Held, main.Status);
@@ -49,7 +49,7 @@ public class OrderTests
         order.AddItem(Dish("Soup", 8m, Kitchen()), 1, Course.Starter);
         var drink = order.AddItem(Dish("Wine", 9m, Bar()), 1, Course.Main);
 
-        order.SendRound([]);
+        order.SendRound([], Now);
 
         Assert.Equal(OrderItemStatus.Pending, drink.Status);
     }
@@ -61,9 +61,9 @@ public class OrderTests
         var kitchen = Kitchen();
         order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Starter);
         var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Main);
-        order.SendRound([]);
+        order.SendRound([], Now);
 
-        order.FireNextCourse();
+        order.FireNextCourse(Now);
 
         Assert.Equal(OrderItemStatus.Pending, main.Status);
         Assert.Equal(Course.Main, order.CurrentCourse);
@@ -76,7 +76,7 @@ public class OrderTests
         var dish = Dish("Khachapuri", 12.50m, Kitchen());
         order.AddItem(dish, 1, Course.Main);
 
-        var ex = Assert.Throws<DomainException>(() => order.SendRound([dish.Id]));
+        var ex = Assert.Throws<DomainException>(() => order.SendRound([dish.Id], Now));
 
         Assert.Contains("Khachapuri", ex.Message);
     }
@@ -86,7 +86,7 @@ public class OrderTests
     {
         var order = DineInOrder();
         order.AddItem(Dish("Steak", 30m, Kitchen()), 1, Course.Main);
-        order.SendRound([]);
+        order.SendRound([], Now);
 
         Assert.Throws<DomainException>(() => order.Close());
     }
@@ -98,10 +98,10 @@ public class OrderTests
         var kitchen = Kitchen();
         var served = order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Main);
         var ready = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Main);
-        order.SendRound([]);
-        order.MarkItemReady(served.Id);
+        order.SendRound([], Now);
+        order.MarkItemReady(served.Id, Now);
         order.MarkItemServed(served.Id);
-        order.MarkItemReady(ready.Id);
+        order.MarkItemReady(ready.Id, Now);
 
         order.Void("Guests left");
 

@@ -16,6 +16,7 @@ public class TableService : ITableService
     private readonly IKitchenNotifier _notifier;
     private readonly IValidator<CreateTableRequest> _createValidator;
     private readonly IValidator<UpdateTableRequest> _updateValidator;
+    private readonly TimeProvider _timeProvider;
 
     public TableService(
     ITableRepository tableRepository,
@@ -24,7 +25,8 @@ public class TableService : ITableService
     IUnitOfWork unitOfWork,
     IKitchenNotifier notifier,
     IValidator<CreateTableRequest> createValidator,
-    IValidator<UpdateTableRequest> updateValidator)
+    IValidator<UpdateTableRequest> updateValidator,
+    TimeProvider timeProvider)
     {
         _tableRepository = tableRepository;
         _reservationRepository = reservationRepository;
@@ -33,11 +35,12 @@ public class TableService : ITableService
         _notifier = notifier;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
+        _timeProvider = timeProvider;
     }
 
     public async Task<IReadOnlyList<TableResponse>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var tables = await _tableRepository.GetAllAsync(cancellationToken);
 
@@ -130,7 +133,7 @@ public class TableService : ITableService
         if (table.Status != TableStatus.Available)
             throw new ConflictException($"Table {table.TableNumber} is {table.Status.ToString().ToLower()} and cannot be deleted.");
 
-        if (await _reservationRepository.HasUpcomingForTableAsync(table.Id, DateTime.UtcNow - ReservationPolicy.LateGrace, cancellationToken))
+        if (await _reservationRepository.HasUpcomingForTableAsync(table.Id, _timeProvider.GetUtcNow().UtcDateTime - ReservationPolicy.LateGrace, cancellationToken))
             throw new ConflictException($"Table {table.TableNumber} has upcoming reservations. Move or cancel them first.");
 
         table.SoftDelete();

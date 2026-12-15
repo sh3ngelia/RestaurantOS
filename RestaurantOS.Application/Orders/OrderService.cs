@@ -20,6 +20,7 @@ public class OrderService : IOrderService
     private readonly IValidator<AddOrderItemRequest> _addItemValidator;
     private readonly IValidator<UpdateOrderItemQuantityRequest> _quantityValidator;
     private readonly IValidator<VoidOrderRequest> _voidValidator;
+    private readonly TimeProvider _timeProvider;
 
     public OrderService(
         IOrderRepository orderRepository,
@@ -31,7 +32,8 @@ public class OrderService : IOrderService
         IValidator<OpenOrderRequest> openValidator,
         IValidator<AddOrderItemRequest> addItemValidator,
         IValidator<UpdateOrderItemQuantityRequest> quantityValidator,
-        IValidator<VoidOrderRequest> voidValidator)
+        IValidator<VoidOrderRequest> voidValidator,
+        TimeProvider timeProvider)
     {
         _orderRepository = orderRepository;
         _tableRepository = tableRepository;
@@ -43,6 +45,7 @@ public class OrderService : IOrderService
         _addItemValidator = addItemValidator;
         _quantityValidator = quantityValidator;
         _voidValidator = voidValidator;
+        _timeProvider = timeProvider;
     }
 
 
@@ -135,11 +138,11 @@ public class OrderService : IOrderService
 
         var unavailable = await _menuItemRepository.GetUnavailableIdsAsync(draftMenuItemIds, cancellationToken);
 
-        return await ApplyAsync(order, o => o.SendRound(unavailable), cancellationToken);
+        return await ApplyAsync(order, o => o.SendRound(unavailable, _timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
     }
 
     public Task<OrderResponse> FireNextCourseAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, o => o.FireNextCourse(), cancellationToken);
+        ChangeAsync(orderId, o => o.FireNextCourse(_timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
 
     public Task<OrderResponse> StartItemAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.StartItem(itemId), cancellationToken);
@@ -147,7 +150,7 @@ public class OrderService : IOrderService
     public async Task<OrderResponse> MarkItemReadyAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default)
     {
         var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
-        order.MarkItemReady(itemId);
+        order.MarkItemReady(itemId, _timeProvider.GetUtcNow().UtcDateTime);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var response = await ToResponseAsync(order, cancellationToken);
@@ -210,7 +213,7 @@ public class OrderService : IOrderService
     // "261207-001": restaurant's local date + running number for that day
     private async Task<string> GenerateOrderNumberAsync(CancellationToken cancellationToken)
     {
-        var today = RestaurantClock.Today;
+        var today = RestaurantClock.Today(_timeProvider);
         var count = await _orderRepository.CountCreatedSinceAsync(RestaurantClock.StartOfDayUtc(today), cancellationToken);
         return $"{today:yyMMdd}-{count + 1:D3}";
     }

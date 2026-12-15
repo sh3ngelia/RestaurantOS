@@ -6,7 +6,8 @@ public static class RestaurantClock
 {
     private static readonly TimeZoneInfo BerlinTimeZone = FindTimeZone();
 
-    public static DateTime Today => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, BerlinTimeZone).Date;
+    public static DateTime Today(TimeProvider timeProvider) =>
+        TimeZoneInfo.ConvertTimeFromUtc(timeProvider.GetUtcNow().UtcDateTime, BerlinTimeZone).Date;
 
     // Local midnight of the given day, converted to UTC for database queries.
     public static DateTime StartOfDayUtc(DateTime localDate) =>

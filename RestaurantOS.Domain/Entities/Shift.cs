@@ -25,21 +25,21 @@ public class Shift : BaseEntity
     public bool IsActive => ActualStartTime.HasValue && !ActualEndTime.HasValue;
     public TimeSpan? ActualDuration => ActualEndTime - ActualStartTime;
 
-    public void ClockIn()
+    public void ClockIn(DateTime utcNow)
     {
         if (ActualStartTime.HasValue)
             throw new DomainException("Shift has already been clocked in.");
-        ActualStartTime = DateTime.UtcNow;
+        ActualStartTime = utcNow;
         MarkAsUpdated();
     }
 
-    public void ClockOut()
+    public void ClockOut(DateTime utcNow)
     {
         if (!ActualStartTime.HasValue)
             throw new DomainException("Shift has not been clocked in.");
         if (ActualEndTime.HasValue)
             throw new DomainException("Shift has already been clocked out.");
-        ActualEndTime = DateTime.UtcNow;
+        ActualEndTime = utcNow;
         MarkAsUpdated();
     }
 

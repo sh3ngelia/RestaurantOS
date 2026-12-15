@@ -19,17 +19,20 @@ public class KitchenService : IKitchenService
     private readonly ITableRepository _tableRepository;
     private readonly IStationRepository _stationRepository;
     private readonly ICurrentUserService _currentUser;
+    private readonly TimeProvider _timeProvider;
 
     public KitchenService(
         IOrderRepository orderRepository,
         ITableRepository tableRepository,
         IStationRepository stationRepository,
-        ICurrentUserService currentUser)
+        ICurrentUserService currentUser,
+        TimeProvider timeProvider)
     {
         _orderRepository = orderRepository;
         _tableRepository = tableRepository;
         _stationRepository = stationRepository;
         _currentUser = currentUser;
+        _timeProvider = timeProvider;
     }
 
     public async Task<IReadOnlyList<KitchenTicketResponse>> GetTicketsAsync(
@@ -68,7 +71,7 @@ public class KitchenService : IKitchenService
             throw new ForbiddenException("Only managers can view stats for all stations at once.");
 
         var times = await _orderRepository.GetTicketTimesSinceAsync(
-            RestaurantClock.StartOfDayUtc(RestaurantClock.Today),
+            RestaurantClock.StartOfDayUtc(RestaurantClock.Today(_timeProvider)),
             stationType,
             cancellationToken);
 

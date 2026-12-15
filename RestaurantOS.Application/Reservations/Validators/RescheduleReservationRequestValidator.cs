@@ -4,9 +4,9 @@ namespace RestaurantOS.Application.Reservations.Validators;
 
 public class RescheduleReservationRequestValidator : AbstractValidator<RescheduleReservationRequest>
 {
-    public RescheduleReservationRequestValidator()
+    public RescheduleReservationRequestValidator(TimeProvider timeProvider)
     {
         RuleFor(x => x.ReservationTime)
-            .Must(time => time > DateTimeOffset.UtcNow).WithMessage("Reservation time must be in the future.");
+            .Must(time => time > timeProvider.GetUtcNow()).WithMessage("Reservation time must be in the future.");
     }
 }

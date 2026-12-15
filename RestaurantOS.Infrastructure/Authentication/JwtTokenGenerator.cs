@@ -11,10 +11,12 @@ namespace RestaurantOS.Infrastructure.Authentication;
 public class JwtTokenGenerator : IJwtTokenGenerator
 {
     private readonly JwtSettings _settings;
+    private readonly TimeProvider _timeProvider;
 
-    public JwtTokenGenerator(IOptions<JwtSettings> options)
+    public JwtTokenGenerator(IOptions<JwtSettings> options, TimeProvider timeProvider)
     {
         _settings = options.Value;
+        _timeProvider = timeProvider;
     }
 
     public string GenerateToken(User user)
@@ -35,7 +37,7 @@ public class JwtTokenGenerator : IJwtTokenGenerator
         var descriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.UtcNow.AddMinutes(_settings.ExpiryMinutes),
+            Expires = _timeProvider.GetUtcNow().UtcDateTime.AddMinutes(_settings.ExpiryMinutes),
             Issuer = _settings.Issuer,
             Audience = _settings.Audience,
             SigningCredentials = credentials
