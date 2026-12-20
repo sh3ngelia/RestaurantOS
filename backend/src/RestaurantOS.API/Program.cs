@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
+using RestaurantOS.API.Demo;
 using RestaurantOS.API.Middleware;
 using RestaurantOS.API.OpenApi;
 using RestaurantOS.API.Realtime;
@@ -13,6 +15,13 @@ using System.Text;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Render sets PORT. Without it the usual URLs apply: launchSettings locally, 8080 in the container.
+var port = builder.Configuration["PORT"];
+if (!string.IsNullOrWhiteSpace(port))
+    builder.WebHost.UseUrls($"http://+:{port}");
+
+var demoEnabled = builder.Configuration.GetValue<bool>("Demo:Enabled");
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddApplication();
@@ -58,13 +67,27 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
-              .AllowAnyMethod());
+              .AllowAnyMethod()
+              // The SignalR client sends its negotiate request with credentials.
+              .AllowCredentials());
 });
+
+// Render terminates HTTPS and forwards plain HTTP. Its proxy addresses are not known in advance.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+builder.Services.AddHealthChecks();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -80,11 +103,15 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
+if (demoEnabled)
+    builder.Services.AddDemoMode();
+
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing") || demoEnabled)
 {
     app.MapOpenApi();
 
@@ -94,6 +121,10 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
     });
 
     using var scope = app.Services.CreateScope();
+
+    if (demoEnabled)
+        await scope.ServiceProvider.MigrateDatabaseAsync();
+
     var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
     await seeder.SeedAsync();
     var demoSeeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
@@ -104,10 +135,17 @@ app.UseHttpsRedirection();
 
 app.UseCors("Frontend");
 
+if (demoEnabled)
+    app.UseRateLimiter();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();
 app.MapHub<KitchenHub>("/hubs/kitchen");
+
+if (demoEnabled)
+    app.MapDemoEndpoints();
 
 app.Run();

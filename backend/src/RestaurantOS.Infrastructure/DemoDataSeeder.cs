@@ -15,6 +15,16 @@ public class DemoDataSeeder
     private readonly IConfiguration _configuration;
     private readonly ILogger<DemoDataSeeder> _logger;
 
+    // The demo sign-in logs in as these accounts, so it needs their emails too.
+    public static readonly IReadOnlyList<DemoStaffMember> Staff =
+    [
+        new("Sara", "Hoffmann", "sara@restaurantos.local", UserRole.Host),
+        new("Lukas", "Weber", "lukas@restaurantos.local", UserRole.Waiter),
+        new("Mia", "Schulz", "mia@restaurantos.local", UserRole.Kitchen),
+        new("Tom", "Becker", "tom@restaurantos.local", UserRole.Bar),
+        new("Clara", "Fischer", "clara@restaurantos.local", UserRole.Accountant)
+    ];
+
     public DemoDataSeeder(
         RestaurantDbContext context,
         IPasswordHasher passwordHasher,
@@ -83,11 +93,8 @@ public class DemoDataSeeder
         if (!string.IsNullOrWhiteSpace(staffPassword))
         {
             var hash = _passwordHasher.Hash(staffPassword);
-            AddStaffIfMissing("Sara", "Hoffmann", "sara@restaurantos.local", hash, UserRole.Host);
-            AddStaffIfMissing("Lukas", "Weber", "lukas@restaurantos.local", hash, UserRole.Waiter);
-            AddStaffIfMissing("Mia", "Schulz", "mia@restaurantos.local", hash, UserRole.Kitchen);
-            AddStaffIfMissing("Tom", "Becker", "tom@restaurantos.local", hash, UserRole.Bar);
-            AddStaffIfMissing("Clara", "Fischer", "clara@restaurantos.local", hash, UserRole.Accountant);
+            foreach (var member in Staff)
+                AddStaffIfMissing(member.FirstName, member.LastName, member.Email, hash, member.Role);
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -102,3 +109,5 @@ public class DemoDataSeeder
         _context.Users.Add(new User(firstName, lastName, email, passwordHash, role));
     }
 }
+
+public record DemoStaffMember(string FirstName, string LastName, string Email, UserRole Role);

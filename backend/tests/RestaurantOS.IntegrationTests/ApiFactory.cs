@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 using RestaurantOS.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
@@ -15,11 +16,23 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string ManagerPassword = "fake-manager-password";
     public const string StaffPassword = "fake-staff-password";
     private const string JwtSecret = "fake-jwt-secret-for-integration-tests-only-0123456789";
+    private const string DemoDatabase = "restaurantos_demo";
 
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16").Build();
     private int _lastTableNumber = 100;
+    private WebApplicationFactory<Program>? _demo;
 
     public int NextTableNumber() => Interlocked.Increment(ref _lastTableNumber);
+
+    // Demo mode gets its own empty database: it migrates at startup and its reset truncates every table.
+    public WebApplicationFactory<Program> Demo => _demo ??= WithWebHostBuilder(builder =>
+    {
+        builder.UseSetting("Demo:Enabled", "true");
+        builder.UseSetting("ConnectionStrings:DefaultConnection", DemoConnectionString);
+    });
+
+    private string DemoConnectionString =>
+        new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = DemoDatabase }.ConnectionString;
 
     public WebApplicationFactory<Program> WithClock(FakeTimeProvider clock) =>
         WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(clock)));
@@ -38,6 +51,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _postgres.StartAsync();
+        await _postgres.ExecScriptAsync($"CREATE DATABASE {DemoDatabase}");
 
         // Startup seeding needs the schema, so migrate before the first client starts the app.
         var options = new DbContextOptionsBuilder<RestaurantDbContext>()
