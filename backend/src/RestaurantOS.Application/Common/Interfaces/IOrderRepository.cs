@@ -36,5 +36,16 @@ public interface IOrderRepository
         PreparationStation? stationType,
         CancellationToken cancellationToken = default);
 
+    // Closed orders, by the time of their last payment.
+    Task<IReadOnlyList<Order>> GetSettledAsync(
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Order>> GetCancelledAsync(
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default);
+
     void Add(Order order);
 }

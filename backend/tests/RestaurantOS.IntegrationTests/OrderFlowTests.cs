@@ -28,6 +28,7 @@ public class OrderFlowTests : ApiTestBase
         await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/send");
         await PostAsync<OrderResponse>(kitchen, $"/api/orders/{order.Id}/items/{itemId}/ready");
         await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/items/{itemId}/serve");
+        await PayAsync(waiter, order.Id, new TakePaymentRequest(dish.Price, null, PaymentMethod.Card, 0m, null));
         var closed = await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/close");
         var freed = await PostAsync<TableResponse>(waiter, $"/api/tables/{table.Id}/free");
 

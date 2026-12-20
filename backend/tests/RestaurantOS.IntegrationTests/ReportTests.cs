@@ -1,0 +1,69 @@
+﻿using System.Net;
+using System.Net.Http.Json;
+using Microsoft.Extensions.Time.Testing;
+using RestaurantOS.Application.Orders;
+using RestaurantOS.Application.Reports;
+using RestaurantOS.Application.Staff;
+using RestaurantOS.Domain.Enums;
+
+namespace RestaurantOS.IntegrationTests;
+
+[Collection(ApiCollection.Name)]
+public class ReportTests : ApiTestBase
+{
+    // Payments are taken on a day of their own, so checks from other tests don't count.
+    private static readonly DateTimeOffset ReportDay = new(2031, 3, 12, 19, 0, 0, TimeSpan.Zero);
+
+    public ReportTests(ApiFactory factory) : base(factory)
+    {
+    }
+
+    [Fact]
+    public async Task Daily_TwoSettledChecks_TotalsAndTipDistribution()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var cashier = await LoginAsync(Factory.WithClock(new FakeTimeProvider(ReportDay)), Waiter);
+        var dinner = await ServedOrderAsync(waiter, await CreateDishAsync("Mtsvadi"));
+        var drinks = await ServedOrderAsync(waiter, await CreateDrinkAsync("Chacha"));
+        await PayAsync(cashier, dinner.Id, new TakePaymentRequest(12.50m, null, PaymentMethod.Card, 7.50m, null));
+        await PayAsync(cashier, drinks.Id, new TakePaymentRequest(4.00m, null, PaymentMethod.Cash, 2.50m, 10m));
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{dinner.Id}/close");
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{drinks.Id}/close");
+        var worked = await StaffIdsAsync(Waiter, Host, Kitchen, Bar);
+        var accountant = await LoginAsync(Accountant);
+
+        var report = await accountant.GetFromJsonAsync<DailyReportResponse>(
+            $"/api/reports/daily?date=2031-03-12&{string.Join("&", worked.Select(id => $"worked={id}"))}",
+            Json);
+
+        Assert.Equal(2, report!.ClosedOrders);
+        Assert.Equal(16.50m, report.GrossSales);
+        Assert.Equal(10.00m, report.TipTotal);
+        Assert.Equal(
+            new Dictionary<string, decimal>
+            {
+                ["Lukas Weber"] = 3.00m,
+                ["Sara Hoffmann"] = 3.00m,
+                ["Mia Schulz"] = 3.00m,
+                ["Tom Becker"] = 1.00m
+            },
+            report.TipDistribution.Staff.Where(s => s.Amount > 0).ToDictionary(s => s.FullName, s => s.Amount));
+    }
+
+    [Fact]
+    public async Task Daily_AsAccountant_Returns200()
+    {
+        var accountant = await LoginAsync(Accountant);
+
+        var response = await accountant.GetAsync("/api/reports/daily");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private async Task<List<Guid>> StaffIdsAsync(params string[] emails)
+    {
+        var manager = await LoginAsync(Manager);
+        var staff = await manager.GetFromJsonAsync<List<StaffResponse>>("/api/staff", Json);
+        return emails.Select(email => staff!.Single(s => s.Email == email).Id).ToList();
+    }
+}

@@ -15,5 +15,8 @@ public class CreateMenuCategoryRequestValidator : AbstractValidator<CreateMenuCa
 
         RuleFor(x => x.DisplayOrder)
             .GreaterThanOrEqualTo(0);
+
+        RuleFor(x => x.VatRate)
+            .IsInEnum().WithMessage("Invalid VAT rate.");
     }
 }

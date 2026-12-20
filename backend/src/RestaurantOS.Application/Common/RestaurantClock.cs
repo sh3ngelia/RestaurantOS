@@ -9,6 +9,9 @@ public static class RestaurantClock
     public static DateTime Today(TimeProvider timeProvider) =>
         TimeZoneInfo.ConvertTimeFromUtc(timeProvider.GetUtcNow().UtcDateTime, BerlinTimeZone).Date;
 
+    public static DateTime ToLocal(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), BerlinTimeZone);
+
     // Local midnight of the given day, converted to UTC for database queries.
     public static DateTime StartOfDayUtc(DateTime localDate) =>
         TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDate.Date, DateTimeKind.Unspecified), BerlinTimeZone);

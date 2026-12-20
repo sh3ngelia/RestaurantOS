@@ -1,0 +1,167 @@
+﻿using RestaurantOS.Application.Common;
+using RestaurantOS.Application.Common.Interfaces;
+using RestaurantOS.Domain.Entities;
+using RestaurantOS.Domain.Enums;
+
+namespace RestaurantOS.Application.Reports;
+
+public class ReportService : IReportService
+{
+    private readonly IOrderRepository _orderRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly ITipPoolRepository _tipPoolRepository;
+    private readonly ICurrentUserService _currentUser;
+    private readonly TimeProvider _timeProvider;
+
+    public ReportService(
+        IOrderRepository orderRepository,
+        IUserRepository userRepository,
+        ITipPoolRepository tipPoolRepository,
+        ICurrentUserService currentUser,
+        TimeProvider timeProvider)
+    {
+        _orderRepository = orderRepository;
+        _userRepository = userRepository;
+        _tipPoolRepository = tipPoolRepository;
+        _currentUser = currentUser;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<DailyReportResponse> GetDailyAsync(
+        DateOnly? date,
+        IReadOnlyCollection<Guid>? worked,
+        CancellationToken cancellationToken = default)
+    {
+        var day = date ?? DateOnly.FromDateTime(RestaurantClock.Today(_timeProvider));
+        var (fromUtc, toUtc) = DayWindow(day);
+
+        var settled = await _orderRepository.GetSettledAsync(fromUtc, toUtc, cancellationToken);
+        var cancelled = await _orderRepository.GetCancelledAsync(fromUtc, toUtc, cancellationToken);
+        var users = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id);
+        var pool = await _tipPoolRepository.GetAsync(cancellationToken);
+
+        var vat = SumVat(settled);
+        var grossSales = settled.Sum(o => o.TotalAmount);
+        var payments = settled.SelectMany(o => o.Payments).ToList();
+        var tipTotal = payments.Sum(p => p.Tip);
+
+        var paymentsByMethod = payments
+            .GroupBy(p => p.Method)
+            .OrderBy(g => g.Key)
+            .Select(g => new PaymentMethodTotal(g.Key, g.Count(), g.Sum(p => p.Amount), g.Sum(p => p.Tip)))
+            .ToList();
+
+        var takings = payments
+            .GroupBy(p => p.ReceivedByUserId)
+            .Where(g => users.ContainsKey(g.Key))
+            .Select(g => new StaffTakings(
+                g.Key,
+                users[g.Key].FullName,
+                users[g.Key].Role,
+                g.Count(),
+                g.Where(p => p.Method == PaymentMethod.Cash).Sum(p => p.Amount + p.Tip),
+                g.Where(p => p.Method == PaymentMethod.Card).Sum(p => p.Amount + p.Tip),
+                g.Sum(p => p.Tip)))
+            .OrderBy(t => t.FullName)
+            .ToList();
+
+        var tookPayments = payments.Select(p => p.ReceivedByUserId).ToHashSet();
+        var distribution = DistributeTips(pool, tipTotal, users.Values, tookPayments, worked?.ToHashSet() ?? tookPayments);
+
+        return new DailyReportResponse(
+            day,
+            settled.Count,
+            grossSales,
+            vat.Sum(l => l.Net),
+            AverageCheck(grossSales, settled.Count),
+            vat,
+            paymentsByMethod,
+            tipTotal,
+            takings,
+            distribution,
+            Losses(cancelled.Where(o => o.VoidReason is null)),
+            Losses(cancelled.Where(o => o.VoidReason is not null)));
+    }
+
+    public async Task<DaySummaryResponse> GetTodaySummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var day = DateOnly.FromDateTime(RestaurantClock.Today(_timeProvider));
+        var (fromUtc, toUtc) = DayWindow(day);
+        var settled = await _orderRepository.GetSettledAsync(fromUtc, toUtc, cancellationToken);
+
+        // Waiters see their own checks and no sales figures.
+        if (_currentUser.IsInRole(UserRole.Waiter))
+            return new DaySummaryResponse(day, settled.Count(o => o.WaiterId == _currentUser.UserId), null, null);
+
+        var grossSales = settled.Sum(o => o.TotalAmount);
+        return new DaySummaryResponse(day, settled.Count, SumVat(settled).Sum(l => l.Net), AverageCheck(grossSales, settled.Count));
+    }
+
+    private static (DateTime FromUtc, DateTime ToUtc) DayWindow(DateOnly day)
+    {
+        var start = day.ToDateTime(TimeOnly.MinValue);
+        return (RestaurantClock.StartOfDayUtc(start), RestaurantClock.StartOfDayUtc(start.AddDays(1)));
+    }
+
+    // Summed from each order's own breakdown, so the day matches its receipts to the cent.
+    private static List<ReportVatLine> SumVat(IEnumerable<Order> orders) =>
+        orders
+            .SelectMany(o => o.VatBreakdown())
+            .GroupBy(l => (l.Rate, l.Percent))
+            .OrderBy(g => g.Key.Rate)
+            .Select(g => new ReportVatLine(
+                g.Key.Rate,
+                g.Key.Rate.Letter(),
+                g.Key.Percent,
+                g.Sum(l => l.Net),
+                g.Sum(l => l.VatAmount),
+                g.Sum(l => l.Gross)))
+            .ToList();
+
+    private static decimal AverageCheck(decimal grossSales, int checks) =>
+        checks == 0 ? 0 : Math.Round(grossSales / checks, 2, MidpointRounding.AwayFromZero);
+
+    private static OrderLosses Losses(IEnumerable<Order> orders)
+    {
+        var list = orders.ToList();
+        return new OrderLosses(list.Count, list.SelectMany(o => o.Items).Sum(i => i.TotalPrice));
+    }
+
+    private static TipDistributionResponse DistributeTips(
+        TipPool pool,
+        decimal tipTotal,
+        IEnumerable<User> users,
+        IReadOnlySet<Guid> tookPayments,
+        IReadOnlySet<Guid> worked)
+    {
+        var members = users
+            .Select(u => (User: u, Group: TipPool.GroupOf(u.Role)))
+            .Where(m => m.Group is not null && (m.User.IsActive || tookPayments.Contains(m.User.Id)))
+            .OrderBy(m => m.Group)
+            .ThenBy(m => m.User.FullName)
+            .ToList();
+
+        var shares = pool
+            .Split(tipTotal, members
+                .Where(m => worked.Contains(m.User.Id))
+                .Select(m => new TipRecipient(m.User.Id, m.Group!.Value))
+                .ToList())
+            .ToDictionary(s => s.UserId, s => s.Amount);
+
+        var groups = Enum.GetValues<TipGroup>()
+            .Select(g => new TipGroupTotal(g, pool.ShareOf(g), members.Where(m => m.Group == g).Sum(m => shares.GetValueOrDefault(m.User.Id))))
+            .ToList();
+
+        var staff = members
+            .Select(m => new TipPoolMember(
+                m.User.Id,
+                m.User.FullName,
+                m.User.Role,
+                m.Group!.Value,
+                worked.Contains(m.User.Id),
+                shares.GetValueOrDefault(m.User.Id)))
+            .ToList();
+
+        return new TipDistributionResponse(tipTotal, tipTotal - shares.Values.Sum(), groups, staff);
+    }
+}

@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RestaurantOS.Application.Orders;
+using RestaurantOS.Application.Receipts;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.API.Controllers;
@@ -13,11 +14,14 @@ public class OrdersController : ControllerBase
     private const string FloorRoles = $"{nameof(UserRole.Waiter)},{nameof(UserRole.Manager)}";
     private const string ProductionRoles = $"{nameof(UserRole.Kitchen)},{nameof(UserRole.Bar)},{nameof(UserRole.Manager)}";
     private const string FireRoles = $"{nameof(UserRole.Waiter)},{nameof(UserRole.Kitchen)},{nameof(UserRole.Manager)}";
+    private const string ReceiptRoles = $"{nameof(UserRole.Waiter)},{nameof(UserRole.Manager)},{nameof(UserRole.Accountant)}";
     private readonly IOrderService _orderService;
+    private readonly IReceiptService _receiptService;
 
-    public OrdersController(IOrderService orderService)
+    public OrdersController(IOrderService orderService, IReceiptService receiptService)
     {
         _orderService = orderService;
+        _receiptService = receiptService;
     }
 
     [HttpGet]
@@ -88,6 +92,16 @@ public class OrdersController : ControllerBase
     [Authorize(Roles = nameof(UserRole.Manager))]
     public async Task<ActionResult<OrderResponse>> Void(Guid id, VoidOrderRequest request, CancellationToken ct) =>
         Ok(await _orderService.VoidAsync(id, request, ct));
+
+    [HttpPost("{id:guid}/payments")]
+    [Authorize(Roles = FloorRoles)]
+    public async Task<ActionResult<OrderResponse>> Pay(Guid id, TakePaymentRequest request, CancellationToken ct) =>
+        Ok(await _orderService.PayAsync(id, request, ct));
+
+    [HttpGet("{id:guid}/receipt")]
+    [Authorize(Roles = ReceiptRoles)]
+    public async Task<ActionResult<ReceiptResponse>> GetReceipt(Guid id, CancellationToken ct) =>
+        Ok(await _receiptService.GetAsync(id, ct));
 
     [HttpPost("{id:guid}/items/{itemId:guid}/start")]
     [Authorize(Roles = ProductionRoles)]

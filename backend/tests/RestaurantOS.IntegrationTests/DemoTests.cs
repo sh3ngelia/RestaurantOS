@@ -18,11 +18,15 @@ public class DemoTests : ApiTestBase
 {
     private static readonly Dictionary<string, int> SeededRows = new()
     {
-        ["Users"] = 6,
+        ["Users"] = 7,
         ["Stations"] = 6,
         ["MenuCategories"] = 5,
         ["MenuItems"] = 16,
-        ["Tables"] = 8
+        ["Tables"] = 8,
+        ["Orders"] = 4,
+        ["OrderItems"] = 13,
+        ["Payments"] = 5,
+        ["TipPools"] = 1
     };
 
     public DemoTests(ApiFactory factory) : base(factory)

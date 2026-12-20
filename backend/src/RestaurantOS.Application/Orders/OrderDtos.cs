@@ -18,7 +18,10 @@ public record OrderItemResponse(
     string? Notes,
     OrderItemStatus Status,
     DateTime? FiredAt,
-    DateTime? ReadyAt);
+    DateTime? ReadyAt,
+    VatRate VatRate,
+    decimal VatPercent,
+    Guid? PaymentId);
 
 public record OrderResponse(
     Guid Id,
@@ -33,7 +36,22 @@ public record OrderResponse(
     decimal TotalAmount,
     DateTime CreatedAt,
     IReadOnlyList<OrderItemResponse> Items,
-    string? VoidReason);
+    string? VoidReason,
+    decimal PaidAmount,
+    decimal Balance,
+    decimal TipAmount,
+    IReadOnlyList<PaymentResponse> Payments);
+
+public record PaymentResponse(
+    Guid Id,
+    decimal Amount,
+    decimal Tip,
+    PaymentMethod Method,
+    Guid ReceivedByUserId,
+    DateTime PaidAt,
+    decimal? AmountTendered,
+    decimal? Change,
+    IReadOnlyList<Guid> ItemIds);
 
 public record OpenOrderRequest(Guid TableId, string? Notes);
 
@@ -47,3 +65,11 @@ public record AddOrderItemRequest(
 public record UpdateOrderItemQuantityRequest(int Quantity);
 
 public record VoidOrderRequest(string Reason);
+
+// Either an amount, or the items the guest pays for.
+public record TakePaymentRequest(
+    decimal? Amount,
+    IReadOnlyList<Guid>? ItemIds,
+    PaymentMethod Method,
+    decimal Tip,
+    decimal? AmountTendered);

@@ -21,4 +21,6 @@ public interface IOrderService
     Task<OrderResponse> CloseAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<OrderResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<OrderResponse> VoidAsync(Guid orderId, VoidOrderRequest request, CancellationToken cancellationToken = default);
+
+    Task<OrderResponse> PayAsync(Guid orderId, TakePaymentRequest request, CancellationToken cancellationToken = default);
 }

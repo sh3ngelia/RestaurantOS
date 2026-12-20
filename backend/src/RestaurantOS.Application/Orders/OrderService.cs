@@ -20,6 +20,7 @@ public class OrderService : IOrderService
     private readonly IValidator<AddOrderItemRequest> _addItemValidator;
     private readonly IValidator<UpdateOrderItemQuantityRequest> _quantityValidator;
     private readonly IValidator<VoidOrderRequest> _voidValidator;
+    private readonly IValidator<TakePaymentRequest> _paymentValidator;
     private readonly TimeProvider _timeProvider;
 
     public OrderService(
@@ -33,6 +34,7 @@ public class OrderService : IOrderService
         IValidator<AddOrderItemRequest> addItemValidator,
         IValidator<UpdateOrderItemQuantityRequest> quantityValidator,
         IValidator<VoidOrderRequest> voidValidator,
+        IValidator<TakePaymentRequest> paymentValidator,
         TimeProvider timeProvider)
     {
         _orderRepository = orderRepository;
@@ -45,6 +47,7 @@ public class OrderService : IOrderService
         _addItemValidator = addItemValidator;
         _quantityValidator = quantityValidator;
         _voidValidator = voidValidator;
+        _paymentValidator = paymentValidator;
         _timeProvider = timeProvider;
     }
 
@@ -178,6 +181,23 @@ public class OrderService : IOrderService
     {
         await _voidValidator.ValidateAndThrowAsync(request, cancellationToken);
         return await ChangeAsync(orderId, o => o.Void(request.Reason), cancellationToken);
+    }
+
+    public async Task<OrderResponse> PayAsync(Guid orderId, TakePaymentRequest request, CancellationToken cancellationToken = default)
+    {
+        await _paymentValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        var receivedBy = _currentUser.UserId
+            ?? throw new AuthenticationFailedException("Unknown user.");
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        return await ChangeAsync(orderId, o =>
+        {
+            if (request.ItemIds is { Count: > 0 } itemIds)
+                o.AddPayment(itemIds, request.Method, request.Tip, receivedBy, now, request.AmountTendered);
+            else
+                o.AddPayment(request.Amount!.Value, request.Method, request.Tip, receivedBy, now, request.AmountTendered);
+        }, cancellationToken);
     }
 
     private async Task<OrderResponse> ChangeAsync(Guid orderId, Action<Order> change, CancellationToken cancellationToken)

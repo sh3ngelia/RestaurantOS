@@ -18,6 +18,8 @@ public abstract class ApiTestBase
     protected const string Host = "sara@restaurantos.local";
     protected const string Waiter = "lukas@restaurantos.local";
     protected const string Kitchen = "mia@restaurantos.local";
+    protected const string Bar = "tom@restaurantos.local";
+    protected const string Accountant = "clara@restaurantos.local";
 
     protected static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -67,6 +69,48 @@ public abstract class ApiTestBase
 
         return await PostAsync<MenuItemResponse>(manager, "/api/menu/items", request);
     }
+
+    protected async Task<MenuItemResponse> CreateDrinkAsync(string name)
+    {
+        var manager = await LoginAsync(Manager);
+        var stations = await manager.GetFromJsonAsync<List<StationResponse>>("/api/stations", Json);
+        var categories = await manager.GetFromJsonAsync<List<MenuCategoryResponse>>("/api/menu/categories", Json);
+
+        var request = new CreateMenuItemRequest(
+            $"{name} {Guid.NewGuid().ToString("N")[..6]}",
+            null,
+            4.00m,
+            categories!.First(c => c.VatRate == VatRate.Standard).Id,
+            stations!.First(s => s.Type == PreparationStation.Bar).Id,
+            2,
+            null);
+
+        return await PostAsync<MenuItemResponse>(manager, "/api/menu/items", request);
+    }
+
+    // Opens an order on a new table and takes every item through to served.
+    protected async Task<OrderResponse> ServedOrderAsync(HttpClient waiter, params MenuItemResponse[] menuItems)
+    {
+        var manager = await LoginAsync(Manager);
+        var table = await CreateTableAsync();
+        var order = await OpenOrderAsync(waiter, table.Id);
+
+        foreach (var menuItem in menuItems)
+            order = await AddItemAsync(waiter, order.Id, menuItem.Id);
+
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/send");
+
+        foreach (var item in order.Items)
+        {
+            await PostAsync<OrderResponse>(manager, $"/api/orders/{order.Id}/items/{item.Id}/ready");
+            order = await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/items/{item.Id}/serve");
+        }
+
+        return order;
+    }
+
+    protected static Task<OrderResponse> PayAsync(HttpClient client, Guid orderId, TakePaymentRequest request) =>
+        PostAsync<OrderResponse>(client, $"/api/orders/{orderId}/payments", request);
 
     protected static Task<OrderResponse> OpenOrderAsync(HttpClient waiter, Guid tableId) =>
         PostAsync<OrderResponse>(waiter, "/api/orders", new OpenOrderRequest(tableId, null));

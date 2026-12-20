@@ -4,10 +4,13 @@ using RestaurantOS.Application.Authentication;
 using RestaurantOS.Application.Kitchen;
 using RestaurantOS.Application.Menu;
 using RestaurantOS.Application.Orders;
+using RestaurantOS.Application.Receipts;
+using RestaurantOS.Application.Reports;
 using RestaurantOS.Application.Reservations;
 using RestaurantOS.Application.Staff;
 using RestaurantOS.Application.Stations;
 using RestaurantOS.Application.Tables;
+using RestaurantOS.Application.Tips;
 
 namespace RestaurantOS.Application;
 
@@ -34,6 +37,12 @@ public static class DependencyInjection
         services.AddScoped<IStationService, StationService>();
 
         services.AddScoped<IKitchenService, KitchenService>();
+
+        services.AddScoped<IReceiptService, ReceiptService>();
+
+        services.AddScoped<IReportService, ReportService>();
+
+        services.AddScoped<ITipPoolService, TipPoolService>();
 
         return services;
     }

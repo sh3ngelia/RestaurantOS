@@ -22,7 +22,10 @@ public static class OrderMappings
             item.Notes,
             item.Status,
             item.FiredAt,
-            item.ReadyAt);
+            item.ReadyAt,
+            item.VatRate,
+            item.VatPercent,
+            item.PaymentId);
 
     public static OrderResponse ToResponse(this Order order, int? tableNumber) =>
         new(
@@ -38,5 +41,21 @@ public static class OrderMappings
             order.TotalAmount,
             order.CreatedAt,
             order.Items.OrderBy(i => i.CreatedAt).Select(i => i.ToResponse()).ToList(),
-            order.VoidReason);
+            order.VoidReason,
+            order.PaidAmount,
+            order.Balance,
+            order.TipAmount,
+            order.Payments.OrderBy(p => p.PaidAt).Select(p => p.ToResponse(order)).ToList());
+
+    public static PaymentResponse ToResponse(this Payment payment, Order order) =>
+        new(
+            payment.Id,
+            payment.Amount,
+            payment.Tip,
+            payment.Method,
+            payment.ReceivedByUserId,
+            payment.PaidAt,
+            payment.AmountTendered,
+            payment.Change,
+            order.Items.Where(i => i.PaymentId == payment.Id).Select(i => i.Id).ToList());
 }

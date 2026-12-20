@@ -11,7 +11,8 @@ public static class MenuMappings
             category.Name,
             category.Description,
             category.DisplayOrder,
-            category.IsActive);
+            category.IsActive,
+            category.VatRate);
 
     public static MenuItemResponse ToResponse(this MenuItem item) =>
         new(
