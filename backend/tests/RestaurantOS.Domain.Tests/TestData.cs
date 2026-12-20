@@ -7,21 +7,47 @@ internal static class TestData
 {
     public static readonly DateTime Now = new(2026, 12, 15, 18, 0, 0, DateTimeKind.Utc);
 
+    public static readonly Guid WaiterId = Guid.NewGuid();
+
     public static Station Kitchen() => new("Kitchen", PreparationStation.Kitchen, firesImmediately: false, displayOrder: 1);
 
     public static Station Bar() => new("Bar", PreparationStation.Bar, firesImmediately: true, displayOrder: 2);
 
-    public static MenuItem Dish(string name, decimal price, Station station)
+    public static MenuItem Dish(string name, decimal price, Station station, VatRate vatRate = VatRate.Reduced)
     {
-        var dish = new MenuItem(name, null, price, Guid.NewGuid(), station.Id, preparationTimeInMinutes: 10);
+        var category = new MenuCategory(vatRate == VatRate.Standard ? "Drinks" : "Food", null, 1, vatRate);
+        var dish = new MenuItem(name, null, price, category.Id, station.Id, preparationTimeInMinutes: 10);
 
         typeof(MenuItem).GetProperty(nameof(MenuItem.Station))!.SetValue(dish, station);
+        typeof(MenuItem).GetProperty(nameof(MenuItem.Category))!.SetValue(dish, category);
 
         return dish;
     }
 
     public static Order DineInOrder() =>
-        new("T-001", OrderType.DineIn, tableId: Guid.NewGuid(), waiterId: Guid.NewGuid());
+        new("T-001", OrderType.DineIn, tableId: Guid.NewGuid(), waiterId: WaiterId);
+
+    public static Order OrderWith(params decimal[] prices)
+    {
+        var order = DineInOrder();
+        var kitchen = Kitchen();
+
+        foreach (var price in prices)
+            order.AddItem(Dish($"Dish {price}", price, kitchen), 1, Course.Main);
+
+        return order;
+    }
+
+    public static void ServeAll(Order order)
+    {
+        order.SendRound([], Now);
+
+        foreach (var item in order.Items)
+        {
+            order.MarkItemReady(item.Id, Now);
+            order.MarkItemServed(item.Id);
+        }
+    }
 
     public static Reservation StaffReservation(DateTime reservationTime) =>
         new(Guid.NewGuid(), "Nino", "0176 1234567", 2, reservationTime, Now, createdByUserId: Guid.NewGuid());

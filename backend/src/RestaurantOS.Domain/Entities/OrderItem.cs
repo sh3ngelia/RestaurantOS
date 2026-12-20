@@ -1,4 +1,5 @@
-﻿using RestaurantOS.Domain.Common;
+﻿using RestaurantOS.Domain.Billing;
+using RestaurantOS.Domain.Common;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.Domain.Entities;
@@ -13,6 +14,9 @@ public class OrderItem : BaseEntity
     public string MenuItemName { get; private set; } = string.Empty;
     public decimal UnitPrice { get; private set; }
     public Allergen Allergens { get; private set; }
+    public VatRate VatRate { get; private set; }
+    // The percentage is kept too, so old receipts stay correct if a rate changes.
+    public decimal VatPercent { get; private set; }
 
     // სადგური — ასევე snapshot
     public Guid StationId { get; private set; }
@@ -25,6 +29,7 @@ public class OrderItem : BaseEntity
     public int? SeatNumber { get; private set; }
     public string? Notes { get; private set; }
     public OrderItemStatus Status { get; private set; }
+    public Guid? PaymentId { get; private set; }
 
     // სამზარეულოს ტაიმერებისა და სტატისტიკისთვის
     public DateTime? FiredAt { get; private set; }
@@ -42,6 +47,8 @@ public class OrderItem : BaseEntity
         MenuItemName = menuItem.Name;
         UnitPrice = menuItem.Price;
         Allergens = menuItem.Allergens;
+        VatRate = menuItem.Category.VatRate;
+        VatPercent = Vat.PercentOf(VatRate);
 
         StationId = menuItem.StationId;
         StationName = menuItem.Station.Name;
@@ -58,6 +65,8 @@ public class OrderItem : BaseEntity
     public decimal TotalPrice => UnitPrice * Quantity;
 
     public bool IsActive => Status is not (OrderItemStatus.Served or OrderItemStatus.Cancelled);
+
+    public bool IsPaid => PaymentId.HasValue;
 
     internal void UpdateQuantity(int quantity)
     {
@@ -128,6 +137,12 @@ public class OrderItem : BaseEntity
             throw new DomainException("Ready, served or cancelled items cannot be cancelled.");
 
         Status = OrderItemStatus.Cancelled;
+        MarkAsUpdated();
+    }
+
+    internal void MarkPaid(Guid paymentId)
+    {
+        PaymentId = paymentId;
         MarkAsUpdated();
     }
 

@@ -1,4 +1,5 @@
 ﻿using RestaurantOS.Domain.Common;
+using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.Domain.Entities;
 
@@ -8,23 +9,26 @@ public class MenuCategory : BaseEntity
     public string? Description { get; private set; }
     public int DisplayOrder { get; private set; }
     public bool IsActive { get; private set; }
+    public VatRate VatRate { get; private set; }
 
     private MenuCategory() { }
-    public MenuCategory(string name, string? description, int displayOrder)
+    public MenuCategory(string name, string? description, int displayOrder, VatRate vatRate)
     {
-        Validate(name, displayOrder);
+        Validate(name, displayOrder, vatRate);
         Name = name;
         Description = description;
         DisplayOrder = displayOrder;
+        VatRate = vatRate;
         IsActive = true;
     }
 
-    public void Update(string name, string? description, int displayOrder)
+    public void Update(string name, string? description, int displayOrder, VatRate vatRate)
     {
-        Validate(name, displayOrder);
+        Validate(name, displayOrder, vatRate);
         Name = name;
         Description = description;
         DisplayOrder = displayOrder;
+        VatRate = vatRate;
         MarkAsUpdated();
     }
 
@@ -44,12 +48,14 @@ public class MenuCategory : BaseEntity
         MarkAsUpdated();
     } 
     
-    private static void Validate(string name, int displayOrder)
+    private static void Validate(string name, int displayOrder, VatRate vatRate)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainException("Name cannot be empty");
         if (displayOrder < 0)
             throw new DomainException("Display order must be non-negative");
+        if (!Enum.IsDefined(vatRate))
+            throw new DomainException("Unknown VAT rate");
     }
 
 }
