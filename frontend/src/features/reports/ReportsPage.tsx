@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/features/auth/useAuth'
+import { ReceiptDialog } from '@/features/orders/components/ReceiptDialog'
 import { DayNav } from '@/features/reservations/components/DayNav'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { formatDay, isDayKey, todayKey } from '@/lib/dates'
@@ -120,6 +121,7 @@ interface ReportBodyProps {
 }
 
 function ReportBody({ report, distribution, worked, refreshing, onWorkedChange }: ReportBodyProps) {
+  const [receipt, setReceipt] = useState<{ orderId: string | null; open: boolean }>({ orderId: null, open: false })
   const ticked = new Set(worked ?? distribution.staff.filter((s) => s.worked).map((s) => s.userId))
   const vatTotal = report.vat.reduce((sum, line) => sum + line.vat, 0)
 
@@ -296,7 +298,12 @@ function ReportBody({ report, distribution, worked, refreshing, onWorkedChange }
         </div>
       </Section>
 
-      <ChecksSection checks={report.checks} />
+      <ChecksSection checks={report.checks} onOpen={(check) => setReceipt({ orderId: check.orderId, open: true })} />
+      <ReceiptDialog
+        orderId={receipt.orderId}
+        open={receipt.open}
+        onOpenChange={(open) => setReceipt((current) => ({ ...current, open }))}
+      />
     </div>
   )
 }

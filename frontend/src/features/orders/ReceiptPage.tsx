@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom'
 import { Link, useParams } from 'react-router'
 import { ArrowLeft, CircleAlert, Printer, RefreshCw } from 'lucide-react'
 
@@ -8,6 +7,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { ReceiptPrintCopy } from './components/ReceiptPrintCopy'
 import { ReceiptView } from './components/ReceiptView'
 import { useReceipt } from './hooks'
 
@@ -54,13 +54,7 @@ export function ReceiptPage() {
       ) : (
         <>
           <ReceiptView receipt={receipt} />
-          {/* The app is hidden when printing (see index.css); only this copy goes on paper. */}
-          {createPortal(
-            <div data-print className="hidden print:block">
-              <ReceiptView receipt={receipt} className="max-w-[80mm] rounded-none border-0 bg-transparent p-0" />
-            </div>,
-            document.body,
-          )}
+          <ReceiptPrintCopy receipt={receipt} />
         </>
       )}
     </div>

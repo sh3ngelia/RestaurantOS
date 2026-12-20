@@ -195,7 +195,8 @@
 
 /* Printing shows only what a page marks with data-print, such as the receipt. */
 @media print {
-  #root {
+  /* The app and any open dialog; only the [data-print] copy goes on paper. */
+  body > :not([data-print]) {
     display: none;
   }
 

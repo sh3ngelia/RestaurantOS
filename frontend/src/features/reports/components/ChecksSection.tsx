@@ -21,7 +21,7 @@ function matches(orderNumber: string, term: string) {
   return orderNumber.slice(orderNumber.indexOf('-') + 1).includes(term)
 }
 
-export function ChecksSection({ checks }: { checks: ReportCheck[] }) {
+export function ChecksSection({ checks, onOpen }: { checks: ReportCheck[]; onOpen: (check: ReportCheck) => void }) {
   const searchId = useId()
   const [search, setSearch] = useState('')
   const term = search.trim().replace(/^#/, '')
@@ -30,7 +30,7 @@ export function ChecksSection({ checks }: { checks: ReportCheck[] }) {
   return (
     <Section
       title="Checks"
-      description={`${checks.length} ${checks.length === 1 ? 'check' : 'checks'} on this day, newest first.`}
+      description={`${checks.length} ${checks.length === 1 ? 'check' : 'checks'} on this day, newest first. Open one for its receipt.`}
       actions={
         <div className="relative w-48 shrink-0">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -72,9 +72,17 @@ export function ChecksSection({ checks }: { checks: ReportCheck[] }) {
               {shown.map((check) => {
                 const settled = check.status === 'Closed'
                 return (
-                  <tr key={check.orderId}>
+                  // The row is the click target; the button inside it gives keyboards and screen readers the same.
+                  <tr key={check.orderId} onClick={() => onOpen(check)} className="cursor-pointer transition-colors hover:bg-accent/60">
                     <td className={cn(td, 'tabular-nums')}>{timeOf(check.closedAt)}</td>
-                    <td className={cn(td, 'font-medium tabular-nums')}>#{check.orderNumber}</td>
+                    <td className={td}>
+                      <button
+                        type="button"
+                        className="rounded-sm font-medium tabular-nums underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        <span className="sr-only">Receipt for order </span>#{check.orderNumber}
+                      </button>
+                    </td>
                     <td className={cn(td, check.tableNumber === null && 'text-muted-foreground')}>{check.tableNumber ?? 'No table'}</td>
                     <td className={cn(td, check.waiterName === null && 'text-muted-foreground')}>{check.waiterName ?? 'Nobody'}</td>
                     <td className={cn(td, check.paidBy === null && 'text-muted-foreground')}>{check.paidBy ?? 'Not paid'}</td>
