@@ -12,9 +12,11 @@ public static class RestaurantClock
     public static DateTime ToLocal(DateTime utc) =>
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), BerlinTimeZone);
 
+    public static DateTime ToUtc(DateTime local) =>
+        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), BerlinTimeZone);
+
     // Local midnight of the given day, converted to UTC for database queries.
-    public static DateTime StartOfDayUtc(DateTime localDate) =>
-        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localDate.Date, DateTimeKind.Unspecified), BerlinTimeZone);
+    public static DateTime StartOfDayUtc(DateTime localDate) => ToUtc(localDate.Date);
 
     private static TimeZoneInfo FindTimeZone()
     {

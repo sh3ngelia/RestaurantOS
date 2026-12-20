@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RestaurantOS.Application.Authentication;
+using RestaurantOS.Application.Common;
+using RestaurantOS.Application.Reports;
 using RestaurantOS.Application.Staff;
 using RestaurantOS.Application.Tables;
 using RestaurantOS.Domain.Enums;
@@ -23,11 +25,11 @@ public class DemoTests : ApiTestBase
         ["MenuCategories"] = 5,
         ["MenuItems"] = 16,
         ["Tables"] = 8,
-        ["Orders"] = 4,
-        ["OrderItems"] = 13,
-        ["Payments"] = 5,
         ["TipPools"] = 1
     };
+
+    // Today's part of the order history grows with the time of day, so these are checked by date instead.
+    private static readonly string[] HistoryTables = ["Orders", "OrderItems", "Payments"];
 
     public DemoTests(ApiFactory factory) : base(factory)
     {
@@ -71,7 +73,7 @@ public class DemoTests : ApiTestBase
         using (var scope = Factory.Demo.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<DemoDataReset>().ResetAsync();
 
-        Assert.Equal(SeededRows, await CountNonEmptyTablesAsync(Factory.Demo));
+        Assert.Equal(SeededRows, await CountSeededRowsAsync(Factory.Demo));
     }
 
     [Fact]
@@ -82,7 +84,22 @@ public class DemoTests : ApiTestBase
 
         await using var restarted = Factory.CreateDemo();
 
-        Assert.Equal(SeededRows, await CountNonEmptyTablesAsync(restarted));
+        Assert.Equal(SeededRows, await CountSeededRowsAsync(restarted));
+    }
+
+    [Fact]
+    public async Task DailyReport_AfterDemoReset_HasOrdersExceptOnMondays()
+    {
+        var manager = await LoginAsync(Factory.Demo, Manager);
+        var today = DateOnly.FromDateTime(RestaurantClock.Today(TimeProvider.System));
+        var lastWeek = Enumerable.Range(1, 7).Select(days => today.AddDays(-days)).ToList();
+
+        var open = await DailyReportAsync(manager, lastWeek.First(day => day.DayOfWeek != DayOfWeek.Monday));
+        var monday = await DailyReportAsync(manager, lastWeek.Single(day => day.DayOfWeek == DayOfWeek.Monday));
+
+        Assert.True(open.ClosedOrders > 0);
+        Assert.NotEmpty(open.Vat);
+        Assert.Equal(0, monday.ClosedOrders);
     }
 
     [Theory]
@@ -126,13 +143,16 @@ public class DemoTests : ApiTestBase
         _ => throw new ArgumentOutOfRangeException(nameof(change))
     };
 
-    private static async Task<Dictionary<string, int>> CountNonEmptyTablesAsync(WebApplicationFactory<Program> demo)
+    private static async Task<DailyReportResponse> DailyReportAsync(HttpClient client, DateOnly day) =>
+        (await client.GetFromJsonAsync<DailyReportResponse>($"/api/reports/daily?date={day:yyyy-MM-dd}", Json))!;
+
+    private static async Task<Dictionary<string, int>> CountSeededRowsAsync(WebApplicationFactory<Program> demo)
     {
         using var scope = demo.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
         var counts = new Dictionary<string, int>();
 
-        foreach (var table in db.Model.GetEntityTypes().Select(type => type.GetTableName()).OfType<string>().Distinct())
+        foreach (var table in db.Model.GetEntityTypes().Select(type => type.GetTableName()).OfType<string>().Distinct().Except(HistoryTables))
         {
             var sql = $"SELECT count(*)::int AS \"Value\" FROM \"{table}\"";
             var count = await db.Database.SqlQueryRaw<int>(sql).SingleAsync();

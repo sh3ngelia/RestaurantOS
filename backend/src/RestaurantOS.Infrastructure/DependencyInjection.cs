@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddSingleton(configuration.GetSection(RestaurantInfo.SectionName).Get<RestaurantInfo>() ?? new RestaurantInfo());
 
         services.AddScoped<DemoDataSeeder>();
+        services.AddScoped<DemoHistorySeeder>();
         services.AddSingleton<IDemoAccounts, DemoAccounts>();
 
         return services;
