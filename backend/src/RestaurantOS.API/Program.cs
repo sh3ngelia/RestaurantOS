@@ -18,8 +18,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Render sets PORT. Without it the usual URLs apply: launchSettings locally, 8080 in the container.
 var port = builder.Configuration["PORT"];
-if (!string.IsNullOrWhiteSpace(port))
-    builder.WebHost.UseUrls($"http://+:{port}");
+var behindProxy = !string.IsNullOrWhiteSpace(port);
+if (behindProxy)
+    builder.WebHost.UseSetting(WebHostDefaults.HttpPortsKey, port);
 
 var demoEnabled = builder.Configuration.GetValue<bool>("Demo:Enabled");
 
@@ -137,7 +138,9 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing") 
     }
 }
 
-app.UseHttpsRedirection();
+// Render redirects to HTTPS at its edge and calls the app over plain HTTP, which has no HTTPS port to redirect to.
+if (!behindProxy)
+    app.UseHttpsRedirection();
 
 app.UseCors("Frontend");
 
