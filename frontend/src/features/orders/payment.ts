@@ -45,5 +45,7 @@ export function cashSuggestions(due: number): number[] {
 
 export const changeFor = (given: number, amount: number, tip: number) => fromCents(toCents(given) - toCents(amount) - toCents(tip))
 
+export const tipToReach = (total: number, amount: number) => fromCents(toCents(total) - toCents(amount))
+
 /** Lines a guest can still pay for by item: not cancelled and not covered by an earlier payment by items. */
 export const unpaidItems = (order: Order) => order.items.filter((i) => i.status !== 'Cancelled' && i.paymentId === null)

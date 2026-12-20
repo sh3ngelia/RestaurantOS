@@ -21,6 +21,7 @@ import {
   roundUpTip,
   splitEqually,
   sumAmounts,
+  tipToReach,
   unpaidItems,
   type PaymentMode,
 } from '../payment'
@@ -35,6 +36,25 @@ const TIP_OPTIONS: readonly { label: string; tip: (amount: number) => number }[]
   { label: '5%', tip: (amount) => percentTip(amount, 5) },
   { label: '10%', tip: (amount) => percentTip(amount, 10) },
 ]
+
+// The tip control used last wins. A preset or a total keeps following the amount if the amount changes.
+type TipChoice = { from: 'tip' | 'total'; text: string } | { from: 'preset'; label: string }
+
+const NO_TIP: TipChoice = { from: 'tip', text: '' }
+
+/** undefined when no tip was chosen, null when what was typed is not a valid tip. */
+function tipFor(choice: TipChoice, amount: number | null): number | null | undefined {
+  const payable = amount !== null && amount > 0 ? amount : null
+  if (choice.from === 'preset') {
+    const option = TIP_OPTIONS.find((o) => o.label === choice.label)
+    return option && payable !== null ? option.tip(payable) : undefined
+  }
+  if (!choice.text.trim()) return undefined
+  const value = parsePrice(choice.text)
+  if (choice.from === 'tip' || value === null) return value
+  if (payable === null) return undefined
+  return value >= payable ? tipToReach(value, payable) : null
+}
 
 interface PaymentDialogProps {
   open: boolean
@@ -64,7 +84,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
   // Fixed when the first part is paid, so every part comes from the same bill.
   const [split, setSplit] = useState<{ base: number; paid: number } | null>(null)
   const [customText, setCustomText] = useState('')
-  const [tipText, setTipText] = useState('')
+  const [tipChoice, setTipChoice] = useState<TipChoice>(NO_TIP)
   const [givenText, setGivenText] = useState('')
   const [submitted, setSubmitted] = useState(false)
 
@@ -88,10 +108,19 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
       amount = parsePrice(customText)
       break
   }
-  const tip = tipText.trim() ? parsePrice(tipText) : 0
+  const chosenTip = tipFor(tipChoice, amount)
+  const tip = chosenTip === undefined ? 0 : chosenTip
   const given = method === 'Cash' && givenText.trim() ? parsePrice(givenText) : null
   const due = sumAmounts([amount ?? 0, tip ?? 0])
   const change = given !== null && amount !== null && tip !== null && given >= due ? changeFor(given, amount, tip) : null
+
+  const tipValue = tipChoice.from === 'tip' ? tipChoice.text : chosenTip == null ? '' : priceInputValue(chosenTip)
+  const totalValue =
+    tipChoice.from === 'total'
+      ? tipChoice.text
+      : chosenTip == null || amount === null
+        ? ''
+        : priceInputValue(sumAmounts([amount, chosenTip]))
 
   const amountError =
     mode === 'items' && selected.size === 0
@@ -101,7 +130,13 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
         : amount > order.balance
           ? `That is more than the ${formatPrice(order.balance)} still open.`
           : undefined
-  const tipError = tip === null ? 'Enter a tip of 0 or more.' : undefined
+  const tipError = tipChoice.from === 'tip' && chosenTip === null ? 'Enter a tip of 0 or more.' : undefined
+  const totalError =
+    tipChoice.from !== 'total' || chosenTip !== null
+      ? undefined
+      : parsePrice(tipChoice.text) === null
+        ? 'Enter the total the guest pays.'
+        : `The total can't be below the amount of ${formatPrice(amount ?? 0)}.`
   const givenError =
     method === 'Cash' && givenText.trim() && (given === null || given < due) ? `Given must cover ${formatPrice(due)}.` : undefined
   const show = (error: string | undefined) => (submitted ? error : undefined)
@@ -119,7 +154,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
     event.preventDefault()
     if (pay.isPending) return
     setSubmitted(true)
-    if (amountError || tipError || givenError || amount === null || tip === null) return
+    if (amountError || tipError || totalError || givenError || amount === null || tip === null) return
 
     const paidAmount = amount
     const paidTip = tip
@@ -141,7 +176,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
           })
           if (mode === 'equal' && updated.balance > 0 && partIndex + 1 < guests) {
             setSplit({ base: split?.base ?? order.balance, paid: partIndex + 1 })
-            setTipText('')
+            setTipChoice(NO_TIP)
             setGivenText('')
             setSubmitted(false)
             return
@@ -291,7 +326,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
         <div className="flex flex-wrap gap-1.5">
           {TIP_OPTIONS.map((option) => {
             const value = option.tip(amount ?? 0)
-            const active = tipText.trim() !== '' && tip === value
+            const active = tipChoice.from === 'preset' && tipChoice.label === option.label
             return (
               <Button
                 key={option.label}
@@ -300,7 +335,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
                 variant={active ? 'default' : 'outline'}
                 aria-pressed={active}
                 disabled={!amount || amount <= 0}
-                onClick={() => setTipText(priceInputValue(value))}
+                onClick={() => setTipChoice({ from: 'preset', label: option.label })}
               >
                 {option.label}
                 <span className="tabular-nums opacity-70">{formatPrice(value)}</span>
@@ -311,14 +346,28 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
             id={id('tip')}
             inputMode="decimal"
             autoComplete="off"
-            value={tipText}
+            value={tipValue}
             placeholder="0.00"
-            onChange={(e) => setTipText(e.target.value)}
+            onChange={(e) => setTipChoice({ from: 'tip', text: e.target.value })}
             className="h-8 w-24 tabular-nums"
             aria-invalid={!!show(tipError)}
             aria-describedby={fieldDescribedBy(id('tip'), { error: show(tipError) })}
           />
         </div>
+      </FormField>
+
+      <FormField id={id('total')} label="Total incl. tip" aside="Optional" error={show(totalError)}>
+        <Input
+          id={id('total')}
+          inputMode="decimal"
+          autoComplete="off"
+          value={totalValue}
+          placeholder={priceInputValue(amount ?? 0)}
+          onChange={(e) => setTipChoice({ from: 'total', text: e.target.value })}
+          className="h-8 w-28 tabular-nums"
+          aria-invalid={!!show(totalError)}
+          aria-describedby={fieldDescribedBy(id('total'), { error: show(totalError) })}
+        />
       </FormField>
 
       {method === 'Cash' && (
@@ -343,11 +392,18 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
               />
             </div>
           </FormField>
-          <div className="flex items-baseline justify-between" aria-live="polite">
+          <div className="flex min-h-8 items-center justify-between gap-3">
             <span className="text-sm text-muted-foreground">Change</span>
-            <span className={cn('text-lg font-semibold tabular-nums', change === null && 'text-muted-foreground')}>
-              {formatPrice(change ?? 0)}
-            </span>
+            <div className="flex items-center gap-3">
+              {given !== null && change !== null && change > 0 && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setTipChoice({ from: 'total', text: priceInputValue(given) })}>
+                  Keep the change
+                </Button>
+              )}
+              <span aria-live="polite" className={cn('text-lg font-semibold tabular-nums', change === null && 'text-muted-foreground')}>
+                {formatPrice(change ?? 0)}
+              </span>
+            </div>
           </div>
         </div>
       )}

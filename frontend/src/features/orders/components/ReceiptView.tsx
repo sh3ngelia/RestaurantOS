@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { Receipt } from '@/api/orders'
 import { formatPrice } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { sumAmounts } from '../payment'
 
 /** "2026-12-20T19:42:31" (Berlin wall-clock time from the API) -> "20.12.2026 19:42". */
 function formatIssuedAt(value: string) {
@@ -92,7 +93,12 @@ export function ReceiptView({ receipt, className }: { receipt: Receipt; classNam
           {receipt.payments.map((payment, index) => (
             <li key={index}>
               <Row label={payment.method}>{formatPrice(payment.amount)}</Row>
-              {payment.tip > 0 && <Row label="Tip" muted>{formatPrice(payment.tip)}</Row>}
+              {payment.tip > 0 && (
+                <>
+                  <Row label="Tip" muted>{formatPrice(payment.tip)}</Row>
+                  <Row label="Total incl. tip" muted>{formatPrice(sumAmounts([payment.amount, payment.tip]))}</Row>
+                </>
+              )}
               {payment.amountTendered !== null && <Row label="Given" muted>{formatPrice(payment.amountTendered)}</Row>}
               {payment.change !== null && <Row label="Change" muted>{formatPrice(payment.change)}</Row>}
             </li>
