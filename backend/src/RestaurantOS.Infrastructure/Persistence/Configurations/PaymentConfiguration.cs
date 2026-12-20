@@ -16,23 +16,25 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
             .IsRequired()
             .HasPrecision(10, 2);
 
+        builder.Property(p => p.Tip)
+            .IsRequired()
+            .HasPrecision(10, 2);
+
+        builder.Property(p => p.AmountTendered)
+            .HasPrecision(10, 2);
+
         builder.Property(p => p.Method)
             .IsRequired();
 
         builder.Property(p => p.PaidAt)
             .IsRequired();
 
-        builder.Property(p => p.Notes)
-            .HasMaxLength(500);
-
-        builder.HasOne(p => p.Order)
-            .WithMany()
-            .HasForeignKey(p => p.OrderId)
-            .OnDelete(DeleteBehavior.Restrict);
+        builder.Ignore(p => p.Change);
 
         builder.HasOne<User>()
             .WithMany()
             .HasForeignKey(p => p.ReceivedByUserId)
+            .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(p => p.PaidAt);

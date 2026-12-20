@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using RestaurantOS.Application.Common;
 using RestaurantOS.Application.Common.Interfaces;
 using RestaurantOS.Domain.Entities;
 using RestaurantOS.Domain.Enums;
@@ -14,12 +15,14 @@ public class DemoDataSeeder
     private readonly IPasswordHasher _passwordHasher;
     private readonly IConfiguration _configuration;
     private readonly ILogger<DemoDataSeeder> _logger;
+    private readonly TimeProvider _timeProvider;
 
     // The demo sign-in logs in as these accounts, so it needs their emails too.
     public static readonly IReadOnlyList<DemoStaffMember> Staff =
     [
         new("Sara", "Hoffmann", "sara@restaurantos.local", UserRole.Host),
         new("Lukas", "Weber", "lukas@restaurantos.local", UserRole.Waiter),
+        new("Jonas", "Wagner", "jonas@restaurantos.local", UserRole.Waiter),
         new("Mia", "Schulz", "mia@restaurantos.local", UserRole.Kitchen),
         new("Tom", "Becker", "tom@restaurantos.local", UserRole.Bar),
         new("Clara", "Fischer", "clara@restaurantos.local", UserRole.Accountant)
@@ -29,12 +32,14 @@ public class DemoDataSeeder
         RestaurantDbContext context,
         IPasswordHasher passwordHasher,
         IConfiguration configuration,
-        ILogger<DemoDataSeeder> logger)
+        ILogger<DemoDataSeeder> logger,
+        TimeProvider timeProvider)
     {
         _context = context;
         _passwordHasher = passwordHasher;
         _configuration = configuration;
         _logger = logger;
+        _timeProvider = timeProvider;
     }
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
@@ -53,11 +58,11 @@ public class DemoDataSeeder
         _context.Stations.AddRange(cold, hot, grill, fry, pastry, bar);
 
         // --- კატეგორიები ---
-        var starters = new MenuCategory("Starters", "Cold and warm starters", 1);
-        var mains = new MenuCategory("Mains", "Main courses", 2);
-        var sides = new MenuCategory("Sides", null, 3);
-        var desserts = new MenuCategory("Desserts", null, 4);
-        var drinks = new MenuCategory("Drinks", "Wine and soft drinks", 5);
+        var starters = new MenuCategory("Starters", "Cold and warm starters", 1, VatRate.Reduced);
+        var mains = new MenuCategory("Mains", "Main courses", 2, VatRate.Reduced);
+        var sides = new MenuCategory("Sides", null, 3, VatRate.Reduced);
+        var desserts = new MenuCategory("Desserts", null, 4, VatRate.Reduced);
+        var drinks = new MenuCategory("Drinks", "Wine and soft drinks", 5, VatRate.Standard);
         _context.MenuCategories.AddRange(starters, mains, sides, desserts, drinks);
 
         // --- კერძები ---
@@ -99,6 +104,70 @@ public class DemoDataSeeder
 
         await _context.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Demo data created.");
+    }
+
+    // A few settled checks for the current restaurant day, so the daily report is not empty after a demo reset.
+    public async Task SeedTodaysChecksAsync(CancellationToken cancellationToken = default)
+    {
+        var waiters = await _context.Users
+            .Where(u => u.Role == UserRole.Waiter && u.IsActive)
+            .OrderBy(u => u.FirstName)
+            .ToListAsync(cancellationToken);
+
+        if (waiters.Count == 0)
+            return;
+
+        var menu = await _context.MenuItems
+            .Include(i => i.Category)
+            .Include(i => i.Station)
+            .ToDictionaryAsync(i => i.Name, cancellationToken);
+        var tables = await _context.Tables.ToDictionaryAsync(t => t.TableNumber, cancellationToken);
+
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var today = RestaurantClock.Today(_timeProvider);
+        var first = waiters[0];
+        var second = waiters.Count > 1 ? waiters[1] : first;
+        var orders = new List<Order>();
+
+        Order ServedCheck(int tableNumber, User waiter, params (string Name, int Quantity)[] items)
+        {
+            var order = new Order($"{today:yyMMdd}-{orders.Count + 1:D3}", OrderType.DineIn, tables[tableNumber].Id, waiter.Id);
+
+            foreach (var (name, quantity) in items)
+                order.AddItem(menu[name], quantity, Course.Main);
+
+            order.SendRound([], now);
+
+            foreach (var item in order.Items)
+            {
+                order.MarkItemReady(item.Id, now);
+                order.MarkItemServed(item.Id);
+            }
+
+            orders.Add(order);
+            return order;
+        }
+
+        var dinner = ServedCheck(1, first, ("Khinkali (5 pcs)", 2), ("Saperavi (glass)", 2));
+        dinner.AddPayment(dinner.Balance, PaymentMethod.Card, 4.00m, first.Id, now);
+
+        var family = ServedCheck(3, second, ("Khachapuri Adjaruli", 1), ("Pork Mtsvadi", 1), ("Tarkhuna Lemonade", 2), ("Borjomi", 1));
+        family.AddPayment(family.Balance, PaymentMethod.Cash, 3.00m, second.Id, now, amountTendered: 50m);
+
+        var split = ServedCheck(4, first, ("Caesar Salad", 1), ("Chicken Tabaka", 1), ("Mukuzani (glass)", 1), ("Espresso", 2));
+        var half = split.Balance / 2;
+        split.AddPayment(half, PaymentMethod.Card, 2.00m, first.Id, now);
+        split.AddPayment(half, PaymentMethod.Cash, 1.95m, first.Id, now, amountTendered: 25m);
+
+        var coffee = ServedCheck(6, second, ("Pkhali Trio", 1), ("Honey Cake", 1), ("Espresso", 1));
+        coffee.AddPayment(coffee.Balance, PaymentMethod.Cash, 2.20m, second.Id, now, amountTendered: 20m);
+
+        foreach (var order in orders)
+            order.Close();
+
+        _context.Orders.AddRange(orders);
+        await _context.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Demo checks for today created.");
     }
 
     private void AddStaffIfMissing(string firstName, string lastName, string email, string passwordHash, UserRole role)

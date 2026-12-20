@@ -23,6 +23,9 @@ public class MenuCategoryConfiguration : IEntityTypeConfiguration<MenuCategory>
         builder.Property(mc => mc.Description)
             .HasMaxLength(500);
 
+        builder.Property(mc => mc.VatRate)
+            .IsRequired();
+
         builder.HasQueryFilter(mc => !mc.IsDeleted);
     }
 }

@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using RestaurantOS.Domain.Entities;
 
 namespace RestaurantOS.Infrastructure.Persistence;
 
@@ -38,6 +39,11 @@ public class DemoDataReset
         await _context.Database.ExecuteSqlRawAsync(truncate, cancellationToken);
         await _databaseSeeder.SeedAsync(cancellationToken);
         await _demoDataSeeder.SeedAsync(cancellationToken);
+
+        // The truncate also removed the default tip shares the migration stored.
+        _context.TipPools.Add(TipPool.WithDefaultShares());
+        await _context.SaveChangesAsync(cancellationToken);
+        await _demoDataSeeder.SeedTodaysChecksAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         _logger.LogInformation("Demo data was reset.");

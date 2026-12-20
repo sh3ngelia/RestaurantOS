@@ -36,6 +36,9 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasMaxLength(500);
 
         builder.Ignore(o => o.TotalAmount);
+        builder.Ignore(o => o.PaidAmount);
+        builder.Ignore(o => o.Balance);
+        builder.Ignore(o => o.TipAmount);
 
         builder.HasMany(o => o.Items)
             .WithOne()
@@ -43,6 +46,14 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(o => o.Items)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(o => o.Payments)
+            .WithOne()
+            .HasForeignKey(p => p.OrderId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Navigation(o => o.Payments)
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.HasOne<Table>()

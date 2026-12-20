@@ -42,6 +42,20 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
 
         builder.Ignore(oi => oi.IsActive);
 
+        builder.Property(oi => oi.VatRate)
+            .IsRequired();
+
+        builder.Property(oi => oi.VatPercent)
+            .IsRequired()
+            .HasPrecision(5, 2);
+
+        builder.Ignore(oi => oi.IsPaid);
+
+        builder.HasOne<Payment>()
+            .WithMany()
+            .HasForeignKey(oi => oi.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(oi => oi.MenuItem)
             .WithMany()
             .HasForeignKey(oi => oi.MenuItemId)

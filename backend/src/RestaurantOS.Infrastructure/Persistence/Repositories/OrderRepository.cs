@@ -17,12 +17,16 @@ public class OrderRepository : IOrderRepository
     public async Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         await _context.Orders
             .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Order>> GetOpenAsync(Guid? tableId = null, CancellationToken cancellationToken = default) =>
         await _context.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .AsSplitQuery()
             .Where(o => o.Status == OrderStatus.Opened && (tableId == null || o.TableId == tableId))
             .OrderBy(o => o.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -67,6 +71,29 @@ public class OrderRepository : IOrderRepository
 
         return rows.Select(r => (r.FiredAt, r.ReadyAt)).ToList();
     }
+
+    public async Task<IReadOnlyList<Order>> GetSettledAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default) =>
+        await _context.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .AsSplitQuery()
+            .Where(o => o.Status == OrderStatus.Closed)
+            // An order with nothing to pay has no payments; its last change is when it was closed.
+            .Select(o => new { Order = o, SettledAt = o.Payments.Max(p => (DateTime?)p.PaidAt) ?? o.UpdatedAt ?? o.CreatedAt })
+            .Where(x => x.SettledAt >= fromUtc && x.SettledAt < toUtc)
+            .Select(x => x.Order)
+            .ToListAsync(cancellationToken);
+
+    // A cancelled order can't change any more, so its last change is when it was cancelled.
+    public async Task<IReadOnlyList<Order>> GetCancelledAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default) =>
+        await _context.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Where(o => o.Status == OrderStatus.Cancelled &&
+                        (o.UpdatedAt ?? o.CreatedAt) >= fromUtc &&
+                        (o.UpdatedAt ?? o.CreatedAt) < toUtc)
+            .ToListAsync(cancellationToken);
 
     public void Add(Order order) => _context.Orders.Add(order);
 }

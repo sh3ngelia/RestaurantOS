@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RestaurantOS.Application.Common;
 using RestaurantOS.Application.Common.Interfaces;
 using RestaurantOS.Infrastructure.Authentication;
 using RestaurantOS.Infrastructure.Persistence;
@@ -44,6 +45,10 @@ public static class DependencyInjection
         services.AddScoped<IReservationRepository, ReservationRepository>();
 
         services.AddScoped<IOrderRepository, OrderRepository>();
+
+        services.AddScoped<ITipPoolRepository, TipPoolRepository>();
+
+        services.AddSingleton(configuration.GetSection(RestaurantInfo.SectionName).Get<RestaurantInfo>() ?? new RestaurantInfo());
 
         services.AddScoped<DemoDataSeeder>();
         services.AddSingleton<IDemoAccounts, DemoAccounts>();

@@ -23,6 +23,7 @@ public class RestaurantDbContext : DbContext, IUnitOfWork
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<Shift> Shifts => Set<Shift>();
     public DbSet<Station> Stations => Set<Station>();
+    public DbSet<TipPool> TipPools => Set<TipPool>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

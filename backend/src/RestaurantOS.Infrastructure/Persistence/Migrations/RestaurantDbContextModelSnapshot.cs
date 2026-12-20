@@ -157,6 +157,9 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("VatRate")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
@@ -334,6 +337,9 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
@@ -364,11 +370,20 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal>("VatPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<int>("VatRate")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("MenuItemId");
 
                     b.HasIndex("OrderId");
+
+                    b.HasIndex("PaymentId");
 
                     b.HasIndex("StationId", "Status");
 
@@ -384,6 +399,10 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<decimal?>("AmountTendered")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -396,18 +415,18 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Property<int>("Method")
                         .HasColumnType("integer");
 
-                    b.Property<string>("Notes")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("ReceivedByUserId")
+                    b.Property<Guid>("ReceivedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("Tip")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -606,6 +625,48 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.ToTable("Tables", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantOS.Domain.Entities.TipPool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BarPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("KitchenPercent")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ServicePercent")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TipPools", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("0f6d3c2a-8b1e-4f57-9a4c-5e2d7b9f1c30"),
+                            BarPercent = 10,
+                            CreatedAt = new DateTime(2026, 12, 20, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsDeleted = false,
+                            KitchenPercent = 30,
+                            ServicePercent = 60
+                        });
+                });
+
             modelBuilder.Entity("RestaurantOS.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -709,13 +770,18 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("RestaurantOS.Domain.Entities.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("MenuItem");
                 });
 
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Payment", b =>
                 {
-                    b.HasOne("RestaurantOS.Domain.Entities.Order", "Order")
-                        .WithMany()
+                    b.HasOne("RestaurantOS.Domain.Entities.Order", null)
+                        .WithMany("Payments")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -723,9 +789,8 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.HasOne("RestaurantOS.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("ReceivedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("Order");
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Reservation", b =>
@@ -763,6 +828,8 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Order", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Payments");
                 });
 #pragma warning restore 612, 618
         }
