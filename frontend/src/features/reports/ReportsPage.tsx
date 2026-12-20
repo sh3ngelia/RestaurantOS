@@ -174,6 +174,7 @@ function ReportBody({ report, distribution, worked, refreshing, onWorkedChange }
               </tr>
             </tfoot>
           </table>
+          <p className="mt-3 text-xs text-muted-foreground">Sum of the individual receipts.</p>
         </Section>
 
         <Section title="Payments by method">
