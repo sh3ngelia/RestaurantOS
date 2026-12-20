@@ -1,6 +1,9 @@
 import { Logo } from '@/components/Logo'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { DemoSignIn } from './components/DemoSignIn'
 import { LoginForm } from './components/LoginForm'
+
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
 
 export function LoginPage() {
   return (
@@ -10,7 +13,9 @@ export function LoginPage() {
         <ThemeToggle />
       </div>
 
-      <main className="flex flex-1 items-center justify-center py-10">
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 py-10">
+        {DEMO_MODE && <DemoSignIn />}
+
         <div className="w-full max-w-sm rounded-md border border-border bg-card p-6">
           <h1 className="text-lg font-semibold">Sign in</h1>
           <p className="mt-1 text-sm text-muted-foreground">Use your work email and password.</p>

@@ -12,7 +12,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FAST, collapseMotion } from '@/lib/motion'
 import type { LoginLocationState } from '../ProtectedRoute'
+import { safeRedirect } from '../redirect'
 import { useAuth } from '../useAuth'
+import { SlowServerNote } from './SlowServerNote'
 
 type Field = keyof LoginRequest
 type FieldErrors = Partial<Record<Field, string>>
@@ -26,11 +28,6 @@ function validate(values: LoginRequest): FieldErrors {
   else if (!EMAIL_PATTERN.test(email)) errors.email = "That doesn't look like an email address."
   if (!values.password) errors.password = 'Enter your password.'
   return errors
-}
-
-/** Only follow redirects back into this app. */
-function safeRedirect(from: unknown) {
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/login' ? from : '/'
 }
 
 export function LoginForm() {
@@ -188,6 +185,7 @@ export function LoginForm() {
         {login.isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
         {login.isPending ? 'Signing in…' : 'Sign in'}
       </Button>
+      {login.isPending && <SlowServerNote />}
     </form>
   )
 }

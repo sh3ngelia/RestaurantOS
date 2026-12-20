@@ -1,3 +1,4 @@
+import type { Role } from '@/config/roles'
 import { apiRequest } from './client'
 
 export interface LoginRequest {
@@ -19,6 +20,9 @@ export interface Claim {
 export const authApi = {
   login: (request: LoginRequest) =>
     apiRequest<AuthResponse>('/api/auth/login', { method: 'POST', body: request, auth: false }),
+
+  /** Only exists while the API runs in demo mode. */
+  demo: (role: Role) => apiRequest<AuthResponse>(`/api/auth/demo/${role}`, { method: 'POST', auth: false }),
 
   me: (signal?: AbortSignal) => apiRequest<Claim[]>('/api/auth/me', { signal }),
 }
