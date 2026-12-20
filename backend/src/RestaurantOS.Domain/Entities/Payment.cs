@@ -50,5 +50,9 @@ public class Payment : BaseEntity
 
     public decimal? Change => AmountTendered - Amount - Tip;
 
+    public override void SoftDelete() => throw new DomainException("A payment can't be deleted. Refunds are not supported.");
+
+    public override void Restore() => throw new DomainException("A payment can't be deleted. Refunds are not supported.");
+
     private static bool IsWholeCents(decimal amount) => decimal.Round(amount, 2) == amount;
 }

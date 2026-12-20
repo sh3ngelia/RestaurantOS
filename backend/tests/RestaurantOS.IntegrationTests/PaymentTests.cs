@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
+using RestaurantOS.Application.Menu;
 using RestaurantOS.Application.Orders;
 using RestaurantOS.Application.Receipts;
 using RestaurantOS.Domain.Enums;
@@ -80,6 +81,34 @@ public class PaymentTests : ApiTestBase
             Json);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ClosedOrder_ChangesRejected_ReceiptStaysIdentical()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var dish = await CreateDishAsync("Chakapuli");
+        var order = await ServedOrderAsync(waiter, dish);
+        var itemId = order.Items.Single().Id;
+        await PayAsync(waiter, order.Id, new TakePaymentRequest(12.50m, null, PaymentMethod.Cash, 1.50m, 20m));
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/close");
+        var receiptUrl = $"/api/orders/{order.Id}/receipt";
+        var printed = await waiter.GetStringAsync(receiptUrl);
+
+        HttpResponseMessage[] attempts =
+        [
+            await waiter.PostAsJsonAsync($"/api/orders/{order.Id}/items", new AddOrderItemRequest(dish.Id, 1, Course.Main, null, null), Json),
+            await waiter.PatchAsJsonAsync($"/api/orders/{order.Id}/items/{itemId}", new UpdateOrderItemQuantityRequest(3), Json),
+            await waiter.DeleteAsync($"/api/orders/{order.Id}/items/{itemId}"),
+            await waiter.PostAsync($"/api/orders/{order.Id}/items/{itemId}/cancel", null),
+            await waiter.PostAsJsonAsync($"/api/orders/{order.Id}/payments", new TakePaymentRequest(1m, null, PaymentMethod.Card, 0m, null), Json),
+            await waiter.PostAsJsonAsync($"/api/orders/{order.Id}/void", new VoidOrderRequest("Guests left"), Json)
+        ];
+        var manager = await LoginAsync(Manager);
+        (await manager.PatchAsJsonAsync($"/api/menu/items/{dish.Id}/price", new ChangePriceRequest(99m), Json)).EnsureSuccessStatusCode();
+
+        Assert.All(attempts, response => Assert.False(response.IsSuccessStatusCode, response.RequestMessage?.RequestUri?.ToString()));
+        Assert.Equal(printed, await waiter.GetStringAsync(receiptUrl));
     }
 
     [Fact]

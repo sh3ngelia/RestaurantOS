@@ -1,4 +1,5 @@
 ﻿using RestaurantOS.Domain.Common;
+using RestaurantOS.Domain.Entities;
 using RestaurantOS.Domain.Enums;
 using static RestaurantOS.Domain.Tests.TestData;
 
@@ -6,6 +7,42 @@ namespace RestaurantOS.Domain.Tests;
 
 public class OrderTests
 {
+    private static readonly Dictionary<string, Action<Order>> Changes = new()
+    {
+        ["add an item"] = o => o.AddItem(Dish("Pkhali", 8.50m, Kitchen()), 1, Course.Main),
+        ["remove an item"] = o => o.RemoveItem(o.Items.First().Id),
+        ["change a quantity"] = o => o.UpdateItemQuantity(o.Items.First().Id, 2),
+        ["cancel an item"] = o => o.CancelItem(o.Items.First().Id),
+        ["send a round"] = o => o.SendRound([], Now),
+        ["take a payment"] = o => o.AddPayment(1m, PaymentMethod.Cash, 0m, WaiterId, Now),
+        ["pay by items"] = o => o.AddPayment([o.Items.First().Id], PaymentMethod.Card, 0m, WaiterId, Now),
+        ["void it"] = o => o.Void("Guests left"),
+        ["delete it"] = o => o.SoftDelete(),
+        ["restore it"] = o => o.Restore(),
+        ["delete an item"] = o => o.Items.First().SoftDelete(),
+        ["delete a payment"] = o => o.Payments.First().SoftDelete()
+    };
+
+    public static TheoryData<string> ChangeNames()
+    {
+        var names = new TheoryData<string>();
+        foreach (var name in Changes.Keys)
+            names.Add(name);
+        return names;
+    }
+
+    [Theory]
+    [MemberData(nameof(ChangeNames))]
+    public void ClosedOrder_AnyChange_Throws(string change)
+    {
+        var order = OrderWith(30m);
+        ServeAll(order);
+        order.AddPayment(30m, PaymentMethod.Card, 0m, WaiterId, Now);
+        order.Close();
+
+        Assert.Throws<DomainException>(() => Changes[change](order));
+    }
+
     [Fact]
     public void AddItem_NewItem_IsDraftUntilSent()
     {

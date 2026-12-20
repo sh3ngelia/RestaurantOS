@@ -253,6 +253,19 @@ public class Order : BaseEntity
         MarkAsUpdated();
     }
 
+    // A settled or cancelled order is what its receipt shows, so it stays exactly as it is.
+    public override void SoftDelete()
+    {
+        EnsureOpen();
+        base.SoftDelete();
+    }
+
+    public override void Restore()
+    {
+        EnsureOpen();
+        base.Restore();
+    }
+
     private void ChangeItem(Guid itemId, Action<OrderItem> change)
     {
         EnsureOpen();

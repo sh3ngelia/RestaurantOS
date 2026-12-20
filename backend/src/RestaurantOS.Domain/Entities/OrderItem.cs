@@ -68,6 +68,11 @@ public class OrderItem : BaseEntity
 
     public bool IsPaid => PaymentId.HasValue;
 
+    // Lines change only through their order, which refuses once it is closed.
+    public override void SoftDelete() => throw new DomainException("Remove or cancel the item on its order instead.");
+
+    public override void Restore() => throw new DomainException("Remove or cancel the item on its order instead.");
+
     internal void UpdateQuantity(int quantity)
     {
         if (Status != OrderItemStatus.Draft)

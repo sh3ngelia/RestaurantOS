@@ -11,7 +11,7 @@ public abstract class BaseEntity
 
     protected void MarkAsUpdated() => UpdatedAt = DateTime.UtcNow;
 
-    public void SoftDelete()
+    public virtual void SoftDelete()
     {
         if (IsDeleted)
             throw new DomainException("object is already deleted");
@@ -21,7 +21,7 @@ public abstract class BaseEntity
         MarkAsUpdated();
     }
 
-    public void Restore()
+    public virtual void Restore()
     {
         IsDeleted = false;
         DeletedAt = null;
