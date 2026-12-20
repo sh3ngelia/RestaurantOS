@@ -49,4 +49,9 @@ public static class DependencyInjection
 
         return services;
     }
+
+    public static async Task MigrateDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
+    {
+        await services.GetRequiredService<RestaurantDbContext>().Database.MigrateAsync(cancellationToken);
+    }
 }

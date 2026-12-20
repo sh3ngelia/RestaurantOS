@@ -1,11 +1,16 @@
 import { ApiError, NETWORK_ERROR_STATUS, toApiError } from './errors'
 import { readSession } from '@/features/auth/session'
 
+/** The API's local https profile, used when VITE_API_URL is not set. */
+const LOCAL_API_URL = 'https://localhost:7219'
+
 /**
  * In development requests stay same-origin and Vite proxies `/api` and `/hubs` to
  * VITE_API_URL. Production builds call VITE_API_URL directly.
  */
-export const API_BASE_URL = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+export const API_BASE_URL = import.meta.env.DEV
+  ? ''
+  : (import.meta.env.VITE_API_URL || LOCAL_API_URL).replace(/\/+$/, '')
 
 type UnauthorizedHandler = () => void
 let unauthorizedHandler: UnauthorizedHandler | null = null
