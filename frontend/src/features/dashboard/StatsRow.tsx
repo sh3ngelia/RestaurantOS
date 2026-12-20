@@ -23,10 +23,12 @@ import { choiceLabel, choiceToView, modeForRole, readChoice, resolveChoice } fro
 import { useMenuItems } from '@/features/menu/hooks'
 import { getMenuPermissions } from '@/features/menu/permissions'
 import { useOpenOrders } from '@/features/orders/hooks'
+import { useDaySummary } from '@/features/reports/hooks'
+import { formatPrice } from '@/lib/format'
 import { getOrderPermissions } from '@/features/orders/permissions'
 import { summarizeOrder } from '@/features/orders/rules'
 
-type LiveSource = 'tablesSeated' | 'coversTonight' | 'openTickets' | 'itemsOut' | 'avgTicketTime'
+type LiveSource = 'tablesSeated' | 'coversTonight' | 'openTickets' | 'itemsOut' | 'avgTicketTime' | 'checksSettled' | 'netSales' | 'avgCheck'
 
 interface StatDefinition {
   label: string
@@ -43,9 +45,9 @@ const STATS: readonly StatDefinition[] = [
   { label: 'Open tickets', source: 'Orders', roles: ['Waiter', 'Kitchen', 'Bar', 'Manager'], live: 'openTickets' },
   { label: "Items 86'd", source: 'Menu', roles: ['Kitchen', 'Bar', 'Manager'], live: 'itemsOut' },
   { label: 'Avg. ticket time', source: 'Kitchen Display', roles: ['Kitchen', 'Bar', 'Manager'], live: 'avgTicketTime' },
-  { label: 'Checks settled', source: 'Payments', roles: ['Waiter', 'Accountant'] },
-  { label: 'Net sales', source: 'Payments', roles: ['Manager', 'Accountant'] },
-  { label: 'Avg. check', source: 'Reports', roles: ['Accountant'] },
+  { label: 'Checks settled', source: 'Payments', roles: ['Waiter', 'Accountant'], live: 'checksSettled' },
+  { label: 'Net sales', source: 'Payments', roles: ['Manager', 'Accountant'], live: 'netSales' },
+  { label: 'Avg. check', source: 'Reports', roles: ['Accountant'], live: 'avgCheck' },
 ]
 
 const LIVE_ACCESS: Record<LiveSource, (role: Role) => boolean> = {
@@ -54,6 +56,9 @@ const LIVE_ACCESS: Record<LiveSource, (role: Role) => boolean> = {
   openTickets: (role) => getOrderPermissions(role).canTakeOrders,
   itemsOut: (role) => getMenuPermissions(role).canToggleAvailability,
   avgTicketTime: (role) => role === 'Kitchen' || role === 'Bar' || role === 'Manager',
+  checksSettled: (role) => role === 'Waiter' || role === 'Accountant' || role === 'Manager',
+  netSales: (role) => role === 'Accountant' || role === 'Manager',
+  avgCheck: (role) => role === 'Accountant' || role === 'Manager',
 }
 
 const MAX_STATS = 4
@@ -80,6 +85,8 @@ export function StatsRow({ role }: { role: Role }) {
             <OpenTicketsStat key={stat.label} label={stat.label} />
           ) : stat.live === 'avgTicketTime' && LIVE_ACCESS.avgTicketTime(role) ? (
             <AvgTicketTimeStat key={stat.label} label={stat.label} role={role} />
+          ) : (stat.live === 'checksSettled' || stat.live === 'netSales' || stat.live === 'avgCheck') && LIVE_ACCESS[stat.live](role) ? (
+            <DaySummaryStat key={stat.label} label={stat.label} kind={stat.live} role={role} />
           ) : (
             <PlaceholderStat key={stat.label} stat={stat} />
           ),
@@ -361,6 +368,53 @@ function AvgTicketTimeStat({ label, role }: { label: string; role: Role }) {
           : `${label}: nothing ready yet today. Open the Kitchen Display.`
       }
     >
+      {body}
+    </StatLink>
+  )
+}
+
+/**
+ * Today's settled checks, net sales or average check from the daily report. A waiter sees only
+ * their own checks and no sales figures; the server enforces that too.
+ */
+function DaySummaryStat({ label, kind, role }: { label: string; kind: 'checksSettled' | 'netSales' | 'avgCheck'; role: Role }) {
+  const summary = useDaySummary()
+  const data = summary.data
+  const to = role === 'Waiter' ? '/m/orders' : '/m/reports'
+  const target = role === 'Waiter' ? 'Open orders.' : 'Open the daily report.'
+
+  let value = ''
+  let caption = ''
+  if (data) {
+    const checks = `${data.checksSettled} ${data.checksSettled === 1 ? 'check' : 'checks'}`
+    if (kind === 'checksSettled') {
+      value = String(data.checksSettled)
+      caption = role === 'Waiter' ? 'Paid and closed by you' : 'Paid and closed today'
+    } else if (kind === 'netSales') {
+      value = formatPrice(data.netSales ?? 0)
+      caption = `${checks} · before VAT`
+    } else {
+      value = formatPrice(data.averageCheck ?? 0)
+      caption = `Gross over ${checks}`
+    }
+  }
+
+  let body: ReactNode
+  if (summary.isPending) {
+    body = <StatLoading />
+  } else if (summary.isError) {
+    body = <p className="mt-1 text-sm text-muted-foreground">Couldn’t load today’s figures.</p>
+  } else {
+    body = (
+      <>
+        <p className={statValue}>{value}</p>
+        <p className={statCaption}>{caption}</p>
+      </>
+    )
+  }
+
+  return (
+    <StatLink to={to} label={label} busy={summary.isPending} ariaLabel={data ? `${label}: ${value}, ${caption}. ${target}` : `${label}. ${target}`}>
       {body}
     </StatLink>
   )

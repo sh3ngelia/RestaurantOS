@@ -13,6 +13,9 @@ import { StaffPage } from '@/features/staff/StaffPage'
 import { StationsPage } from '@/features/stations/StationsPage'
 import { OrderPage } from '@/features/orders/OrderPage'
 import { OrdersPage } from '@/features/orders/OrdersPage'
+import { ReceiptPage } from '@/features/orders/ReceiptPage'
+import { ReportsPage } from '@/features/reports/ReportsPage'
+import { TipSharesPage } from '@/features/reports/TipSharesPage'
 import { ReservationsPage } from '@/features/reservations/ReservationsPage'
 import { TablesPage } from '@/features/tables/TablesPage'
 import { AppShell } from '@/layouts/AppShell'
@@ -68,6 +71,14 @@ export const router = createBrowserRouter([
                 ),
               },
               {
+                path: 'm/orders/:orderId/receipt',
+                element: (
+                  <ModuleRoute id="orders">
+                    <ReceiptPage />
+                  </ModuleRoute>
+                ),
+              },
+              {
                 path: 'm/kitchen',
                 element: (
                   <ModuleRoute id="kitchen">
@@ -107,6 +118,25 @@ export const router = createBrowserRouter([
                   <ModuleRoute id="menu">
                     <RequireRole roles={['Manager']}>
                       <StationsPage />
+                    </RequireRole>
+                  </ModuleRoute>
+                ),
+              },
+              {
+                path: 'm/reports',
+                element: (
+                  <ModuleRoute id="reports">
+                    <ReportsPage />
+                  </ModuleRoute>
+                ),
+              },
+              {
+                // Accountants read the shares in the report; only a Manager changes them.
+                path: 'm/reports/tip-shares',
+                element: (
+                  <ModuleRoute id="reports">
+                    <RequireRole roles={['Manager']}>
+                      <TipSharesPage />
                     </RequireRole>
                   </ModuleRoute>
                 ),

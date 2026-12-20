@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ApiError } from '@/api/errors'
-import type { MenuCategory } from '@/api/menu'
+import { VAT_RATES, type MenuCategory, type VatRate } from '@/api/menu'
 import { FormAlert, FormField } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useFormState } from '@/hooks/useFormState'
 import { fieldDescribedBy, focusById } from '@/lib/forms'
@@ -26,6 +27,11 @@ import {
   validateCategory,
   type CategoryField,
 } from '../validation'
+
+const VAT_LABELS: Record<VatRate, string> = {
+  Reduced: 'Food, 7%',
+  Standard: 'Drinks, 19%',
+}
 
 interface CategoryFormDialogProps {
   open: boolean
@@ -155,6 +161,30 @@ function CategoryForm({
           aria-invalid={!!form.errorFor('displayOrder')}
           aria-describedby={fieldDescribedBy(id('displayOrder'), { error: form.errorFor('displayOrder'), hint: true })}
         />
+      </FormField>
+
+      <FormField
+        id={id('vatRate')}
+        label="VAT rate"
+        hint="Prices include VAT. Items keep the rate they were ordered with."
+        error={form.errorFor('vatRate')}
+        className="max-w-60"
+      >
+        <Select value={values.vatRate} onValueChange={(value) => form.setValue('vatRate', value)}>
+          <SelectTrigger
+            id={id('vatRate')}
+            aria-describedby={fieldDescribedBy(id('vatRate'), { error: form.errorFor('vatRate'), hint: true })}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {VAT_RATES.map((rate) => (
+              <SelectItem key={rate} value={rate}>
+                {VAT_LABELS[rate]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </FormField>
 
       <DialogFooter>

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { toast } from 'sonner'
 
 import { ApiError, getErrorMessage } from '@/api/errors'
-import { orderKeys, ordersApi, type AddItemInput, type ItemAction, type Order } from '@/api/orders'
+import { orderKeys, ordersApi, type AddItemInput, type ItemAction, type Order, type PaymentInput } from '@/api/orders'
+import { reportKeys } from '@/api/reports'
 import { tableKeys } from '@/api/tables'
 import { orderTotal } from './rules'
 
@@ -86,6 +87,27 @@ export function useAddItem() {
   })
 }
 
+export function useReceipt(id: string | undefined) {
+  return useQuery({
+    queryKey: orderKeys.receipt(id ?? ''),
+    queryFn: ({ signal }) => ordersApi.receipt(id as string, signal),
+    enabled: !!id,
+  })
+}
+
+export function usePay() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ orderId, input }: { orderId: string; input: PaymentInput }) => ordersApi.pay(orderId, input),
+    onSuccess: (order) => {
+      storeOrder(queryClient, order)
+      void queryClient.invalidateQueries({ queryKey: orderKeys.receipt(order.id) })
+      void queryClient.invalidateQueries({ queryKey: reportKeys.all })
+    },
+    onSettled: (_data, _error, { orderId }) => void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) }),
+  })
+}
+
 export type OrderAction =
   | { type: 'quantity'; itemId: string; quantity: number }
   | { type: 'remove'; itemId: string }
@@ -119,7 +141,8 @@ function predict(order: Order, action: OrderAction): Order | null {
       // Send, fire, serve, start, ready, cancel, close: status changes wait for the server.
       return null
   }
-  return { ...next, totalAmount: orderTotal(next.items) }
+  const totalAmount = orderTotal(next.items)
+  return { ...next, totalAmount, balance: totalAmount - next.paidAmount }
 }
 
 function run(order: Order, action: OrderAction): Promise<Order> {

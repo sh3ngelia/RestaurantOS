@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Ban, CircleAlert, CircleCheck, Lock, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, Ban, CircleAlert, CircleCheck, CreditCard, Lock, ReceiptText, RefreshCw, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ApiError, getErrorMessage } from '@/api/errors'
@@ -21,12 +21,13 @@ import { cn } from '@/lib/utils'
 import { useRealtime } from '@/realtime/useRealtime'
 import { AddItemSheet } from './components/AddItemSheet'
 import { MenuBrowser } from './components/MenuBrowser'
+import { PaymentDialog } from './components/PaymentDialog'
 import { Ticket } from './components/Ticket'
 import { UnsentItemsDialog } from './components/UnsentItemsDialog'
 import { VoidOrderDialog } from './components/VoidOrderDialog'
 import { notifyOrderError, useOrder, useOrderAction } from './hooks'
 import { useOrderPermissions } from './permissions'
-import { canCancelOrder, canVoidOrder, closeBlocker, draftItems, isOpen, summarizeOrder } from './rules'
+import { canCancelOrder, canPay, canVoidOrder, closeBlocker, draftItems, isOpen, summarizeOrder } from './rules'
 import { useUnsentItemsGuard } from './useUnsentItemsGuard'
 
 type Pane = 'menu' | 'ticket'
@@ -54,6 +55,7 @@ export function OrderPage() {
   })
   const [cancelOpen, setCancelOpen] = useState(false)
   const [voidOpen, setVoidOpen] = useState(false)
+  const [payOpen, setPayOpen] = useState(false)
   const [pane, setPane] = useState<Pane>('menu')
 
   // Leaving with unsent items asks first (see UnsentItemsDialog).
@@ -111,7 +113,10 @@ export function OrderPage() {
       { order, action: { type: 'close' } },
       {
         onSuccess: (closed) => {
-          toast.success(`Order #${closed.orderNumber} closed`, { description: `Table ${closed.tableNumber} · ${formatPrice(closed.totalAmount)}` })
+          toast.success(`Order #${closed.orderNumber} closed`, {
+            description: `Table ${closed.tableNumber} · ${formatPrice(closed.totalAmount)}`,
+            action: { label: 'Receipt', onClick: () => navigate(`/m/orders/${closed.id}/receipt`) },
+          })
           unsentGuard.allowNextNavigation()
           navigate('/m/orders')
         },
@@ -181,46 +186,62 @@ export function OrderPage() {
           </>
         }
         actions={
-          open && (
-            <>
-              {canCancelOrder(order) && (
-                <Button variant="outline" onClick={() => setCancelOpen(true)}>
-                  <X aria-hidden="true" />
-                  Cancel order
-                </Button>
-              )}
-              {permissions.canVoid && canVoidOrder(order) && (
-                <Button variant="outline" onClick={() => setVoidOpen(true)}>
-                  <Ban aria-hidden="true" />
-                  Void order
-                </Button>
-              )}
-              {blocker ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    {/* A disabled button can't show a tooltip, so the wrapper takes focus and hover. */}
-                    <span tabIndex={0} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      <Button disabled aria-describedby="close-blocker" className="pointer-events-none">
-                        <Lock aria-hidden="true" />
-                        Close order
-                      </Button>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-60">{blocker}</TooltipContent>
-                </Tooltip>
-              ) : (
-                <Button onClick={closeOrder} disabled={orderAction.isPending}>
-                  <CircleCheck aria-hidden="true" />
-                  Close order
-                </Button>
-              )}
-              {blocker && (
-                <span id="close-blocker" className="sr-only">
-                  {blocker}
-                </span>
-              )}
-            </>
-          )
+          <>
+            {order.items.length > 0 && (
+              <Button asChild variant="outline">
+                <Link to={`/m/orders/${order.id}/receipt`}>
+                  <ReceiptText aria-hidden="true" />
+                  Receipt
+                </Link>
+              </Button>
+            )}
+            {open && (
+              <>
+                {canCancelOrder(order) && (
+                  <Button variant="outline" onClick={() => setCancelOpen(true)}>
+                    <X aria-hidden="true" />
+                    Cancel order
+                  </Button>
+                )}
+                {permissions.canVoid && canVoidOrder(order) && (
+                  <Button variant="outline" onClick={() => setVoidOpen(true)}>
+                    <Ban aria-hidden="true" />
+                    Void order
+                  </Button>
+                )}
+                {blocker ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      {/* A disabled button can't show a tooltip, so the wrapper takes focus and hover. */}
+                      <span tabIndex={0} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <Button disabled aria-describedby="close-blocker" className="pointer-events-none">
+                          <Lock aria-hidden="true" />
+                          Close order
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-60">{blocker}</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Button onClick={closeOrder} disabled={orderAction.isPending}>
+                    <CircleCheck aria-hidden="true" />
+                    Close order
+                  </Button>
+                )}
+                {blocker && (
+                  <span id="close-blocker" className="sr-only">
+                    {blocker}
+                  </span>
+                )}
+                {permissions.canTakeOrders && canPay(order) && (
+                  <Button onClick={() => setPayOpen(true)}>
+                    <CreditCard aria-hidden="true" />
+                    Pay
+                  </Button>
+                )}
+              </>
+            )}
+          </>
         }
       />
 
@@ -282,6 +303,7 @@ export function OrderPage() {
         confirmLabel="Cancel order"
         onConfirm={cancelOrder}
       />
+      {permissions.canTakeOrders && <PaymentDialog open={payOpen} onOpenChange={setPayOpen} order={order} />}
       <VoidOrderDialog open={voidOpen} onOpenChange={setVoidOpen} orderNumber={order.orderNumber} onConfirm={voidOrder} />
       <UnsentItemsDialog
         open={unsentGuard.blocked}

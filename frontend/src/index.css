@@ -192,3 +192,20 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Printing shows only what a page marks with data-print, such as the receipt. */
+@media print {
+  #root {
+    display: none;
+  }
+
+  [data-print] {
+    color: #000;
+    background: #fff;
+  }
+
+  [data-print] * {
+    color: inherit !important;
+    border-color: #000 !important;
+  }
+}

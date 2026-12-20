@@ -111,12 +111,12 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'reports',
     title: 'Reports',
-    description: 'Sales, covers and product mix.',
-    highlights: ['Sales and covers by service period', "Product mix and 86'd history", 'Export for accounting'],
+    description: 'Daily sales, VAT, payments and the tip pool.',
+    highlights: ['Sales and VAT per restaurant day', 'Payments by method and by staff member', 'Tips shared between service, kitchen and bar'],
     icon: ChartColumn,
     group: 'Business',
     roles: ['Accountant', 'Manager'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     id: 'staff',

@@ -20,12 +20,17 @@ export const ALLERGENS = [
 ] as const
 export type Allergen = (typeof ALLERGENS)[number]
 
+/** Reduced 7% for food, standard 19% for drinks, as in German restaurants since 2026. */
+export const VAT_RATES = ['Reduced', 'Standard'] as const
+export type VatRate = (typeof VAT_RATES)[number]
+
 export interface MenuCategory {
   id: string
   name: string
   description: string | null
   displayOrder: number
   isActive: boolean
+  vatRate: VatRate
 }
 
 export interface MenuItem {
@@ -47,6 +52,7 @@ export interface MenuCategoryInput {
   name: string
   description: string | null
   displayOrder: number
+  vatRate: VatRate
 }
 
 export interface MenuItemInput {

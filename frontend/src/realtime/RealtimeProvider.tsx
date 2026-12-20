@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { kitchenKeys } from '@/api/kitchen'
 import { menuKeys } from '@/api/menu'
 import { orderKeys } from '@/api/orders'
+import { reportKeys } from '@/api/reports'
 import { reservationKeys } from '@/api/reservations'
 import { tableKeys } from '@/api/tables'
 import { useAuth } from '@/features/auth/useAuth'
@@ -29,6 +30,8 @@ function invalidateForOrder(queryClient: QueryClient, orderId: string) {
   void queryClient.invalidateQueries({ queryKey: orderKeys.open() })
   void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) })
   void queryClient.invalidateQueries({ queryKey: tableKeys.all })
+  // A payment or a closed check changes today's figures.
+  void queryClient.invalidateQueries({ queryKey: reportKeys.all })
 }
 
 /** After a (re)connect, events may have been missed: refetch everything live screens show. */
@@ -38,6 +41,7 @@ function invalidateLive(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: tableKeys.all })
   void queryClient.invalidateQueries({ queryKey: reservationKeys.all })
   void queryClient.invalidateQueries({ queryKey: menuKeys.all })
+  void queryClient.invalidateQueries({ queryKey: reportKeys.all })
 }
 
 function warn(message: string) {

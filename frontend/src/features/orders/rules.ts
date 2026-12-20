@@ -1,4 +1,5 @@
 import { COURSES, type Course, type Order, type OrderItem, type OrderItemStatus } from '@/api/orders'
+import { formatPrice } from '@/lib/format'
 import type { StatusTone } from '@/lib/status-tones'
 
 /*
@@ -51,11 +52,12 @@ const SENT: readonly OrderItemStatus[] = ['Held', 'Pending', 'InProgress', 'Read
 
 // ── Line rules ───────────────────────────────────────────────────────────────
 
-/** Quantity and removal are only possible before the item is sent. */
-export const isEditable = (item: OrderItem) => item.status === 'Draft'
+/** Quantity and removal are only possible before the item is sent, and never once a guest paid for it. */
+export const isEditable = (item: OrderItem) => item.status === 'Draft' && item.paymentId === null
 export const canServe = (item: OrderItem) => item.status === 'Ready'
 /** Sent but not yet ready (Draft lines are removed instead of cancelled). */
-export const canCancelItem = (item: OrderItem) => ['Held', 'Pending', 'InProgress'].includes(item.status)
+export const canCancelItem = (item: OrderItem) =>
+  ['Held', 'Pending', 'InProgress'].includes(item.status) && item.paymentId === null
 export const canStart = (item: OrderItem) => item.status === 'Pending'
 export const canMarkReady = (item: OrderItem) => item.status === 'Pending' || item.status === 'InProgress'
 
@@ -113,12 +115,18 @@ export function lastCourseReady(order: Order): { course: Course; readyAt: string
   return { course, readyAt: done ? latest(items.map((i) => i.readyAt)) : null }
 }
 
-/** Cancelling the whole order is allowed only while nothing has been sent. */
-export const canCancelOrder = (order: Order) =>
-  isOpen(order) && order.items.every((i) => i.status === 'Draft' || i.status === 'Cancelled')
+export const hasPayments = (order: Order) => order.payments.length > 0
 
-/** Once something was sent, the order can't be cancelled; a manager can still void it. */
-export const canVoidOrder = (order: Order) => isOpen(order) && !canCancelOrder(order)
+/** Cancelling the whole order is allowed only while nothing has been sent or paid. */
+export const canCancelOrder = (order: Order) =>
+  isOpen(order) && !hasPayments(order) && order.items.every((i) => i.status === 'Draft' || i.status === 'Cancelled')
+
+/** Once something was sent, the order can't be cancelled; a manager can still void it, until someone has paid. */
+export const canVoidOrder = (order: Order) =>
+  isOpen(order) && !hasPayments(order) && order.items.some((i) => i.status !== 'Draft' && i.status !== 'Cancelled')
+
+/** The bill can be paid while something is still open on it. */
+export const canPay = (order: Order) => isOpen(order) && order.balance > 0
 
 /** Null when the order can be closed, otherwise the reason it can't (for the tooltip). */
 export function closeBlocker(order: Order): string | null {
@@ -126,6 +134,7 @@ export function closeBlocker(order: Order): string | null {
   const active = order.items.filter((i) => i.status !== 'Served' && i.status !== 'Cancelled').length
   if (active > 0) return `${active} ${active === 1 ? 'item is' : 'items are'} still to be served or cancelled.`
   if (!order.items.some((i) => i.status === 'Served')) return 'Nothing has been served yet. Cancel the order instead.'
+  if (order.balance > 0) return `${formatPrice(order.balance)} is still open on this bill. Take the payment first.`
   return null
 }
 

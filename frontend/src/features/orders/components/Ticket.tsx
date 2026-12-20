@@ -154,6 +154,18 @@ export function Ticket({ order, permissions, className }: TicketProps) {
           <span className="text-sm text-muted-foreground">Total</span>
           <span className="text-lg font-semibold tabular-nums">{formatPrice(order.totalAmount)}</span>
         </div>
+        {order.payments.length > 0 && (
+          <dl className="space-y-0.5 text-sm">
+            <div className="flex items-baseline justify-between text-muted-foreground">
+              <dt>Paid{order.tipAmount > 0 && ` · tips ${formatPrice(order.tipAmount)}`}</dt>
+              <dd className="tabular-nums">{formatPrice(order.paidAmount)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between font-medium">
+              <dt>Open</dt>
+              <dd className="tabular-nums">{formatPrice(order.balance)}</dd>
+            </div>
+          </dl>
+        )}
         {editable && (
           <div className="flex flex-col gap-2 sm:flex-row md:flex-col lg:flex-row">
             {nextCourse && (
@@ -279,6 +291,7 @@ function TicketLine({ item, editable, permissions, busyAction, onQuantity, onRem
           <span className={cn('text-[13px] tabular-nums', done ? 'text-muted-foreground' : 'text-foreground/85')}>
             {formatPrice(item.totalPrice)}
           </span>
+          {item.paymentId !== null && <span className="text-xs text-muted-foreground">Paid</span>}
         </div>
       </div>
 

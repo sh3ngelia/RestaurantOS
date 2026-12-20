@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { Allergen } from './menu'
+import type { Allergen, VatRate } from './menu'
 import type { StationType } from './stations'
 import { parseUtc } from '@/lib/dates'
 
@@ -7,6 +7,7 @@ export const COURSES = ['Starter', 'Main', 'Dessert'] as const
 export type Course = (typeof COURSES)[number]
 
 export type OrderStatus = 'Opened' | 'Closed' | 'Cancelled'
+export type PaymentMethod = 'Cash' | 'Card'
 export type OrderType = 'DineIn' | 'Takeaway' | 'Delivery'
 
 /**
@@ -34,6 +35,22 @@ export interface OrderItem {
   /** UTC ISO, normalised with "Z". */
   firedAt: string | null
   readyAt: string | null
+  vatRate: VatRate
+  vatPercent: number
+  /** Set when a payment by items covered this line. */
+  paymentId: string | null
+}
+
+export interface Payment {
+  id: string
+  amount: number
+  tip: number
+  method: PaymentMethod
+  receivedByUserId: string
+  paidAt: string
+  amountTendered: number | null
+  change: number | null
+  itemIds: string[]
 }
 
 export interface Order {
@@ -51,6 +68,63 @@ export interface Order {
   items: OrderItem[]
   /** Set when a manager voided the order. */
   voidReason?: string | null
+  paidAmount: number
+  /** Total minus payments; tips don't count. */
+  balance: number
+  tipAmount: number
+  payments: Payment[]
+}
+
+/** Either an amount or the items it covers; the server works out the amount for items. */
+export interface PaymentInput {
+  amount: number | null
+  itemIds: string[] | null
+  method: PaymentMethod
+  tip: number
+  amountTendered: number | null
+}
+
+export interface ReceiptLine {
+  quantity: number
+  name: string
+  unitPrice: number
+  total: number
+  vatLetter: string
+}
+
+export interface ReceiptVatLine {
+  letter: string
+  percent: number
+  net: number
+  vat: number
+  gross: number
+}
+
+export interface ReceiptPayment {
+  method: PaymentMethod
+  amount: number
+  tip: number
+  amountTendered: number | null
+  change: number | null
+  receivedBy: string | null
+}
+
+export interface Receipt {
+  restaurantName: string
+  restaurantAddress: string[]
+  orderNumber: string
+  tableNumber: number | null
+  waiterName: string | null
+  /** Berlin wall-clock time without an offset: show it as it is. */
+  issuedAt: string
+  lines: ReceiptLine[]
+  total: number
+  vat: ReceiptVatLine[]
+  payments: ReceiptPayment[]
+  paidAmount: number
+  balance: number
+  tipAmount: number
+  notice: string
 }
 
 export interface AddItemInput {
@@ -73,6 +147,7 @@ function normalise(order: Order): Order {
   return {
     ...order,
     createdAt: utc(order.createdAt) ?? order.createdAt,
+    payments: order.payments ?? [],
     items: (order.items ?? []).map((item) => ({
       ...item,
       allergens: item.allergens ?? [],
@@ -105,10 +180,13 @@ export const ordersApi = {
   cancel: (id: string) => post(`${BASE}/${id}/cancel`),
   /** Manager only: cancels everything not yet served, with a reason. */
   voidOrder: (id: string, reason: string) => post(`${BASE}/${id}/void`, { reason }),
+  pay: (id: string, input: PaymentInput) => post(`${BASE}/${id}/payments`, input),
+  receipt: (id: string, signal?: AbortSignal) => apiRequest<Receipt>(`${BASE}/${id}/receipt`, { signal }),
 }
 
 export const orderKeys = {
   all: ['orders'] as const,
   open: () => [...orderKeys.all, 'open'] as const,
   detail: (id: string) => [...orderKeys.all, 'detail', id] as const,
+  receipt: (id: string) => [...orderKeys.all, 'receipt', id] as const,
 }
