@@ -2,13 +2,15 @@
 
 [![CI](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml/badge.svg)](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml)
 
+**Live demo:** <VERCEL_URL>. Every role can be tried with one click, no account needed. The first visit can take up to a minute because the backend runs on free hosting and has to wake up. The demo resets every night.
+
 A restaurant management system for a full evening of service: from the reservation book to the closed bill, with live kitchen and bar displays and a separate view for every role in the restaurant.
 
 **Backend:** C# · ASP.NET Core (.NET 10) · EF Core · PostgreSQL · SignalR
 
 **Frontend:** React · TypeScript · Vite · Tailwind CSS
 
-> Learning project, in development since September 2026. Current version: **v1.1**.
+> Learning project, in development since September 2026. Current version: **v1.2**.
 
 <!-- Screenshots: save images in docs/screenshots/ and link them here, for example:
 ![Kitchen display](docs/screenshots/kitchen-display.png)
@@ -25,27 +27,40 @@ Every role has its own dashboard and only the modules it needs. Permissions are 
 | Role | What they do in the app |
 |---|---|
 | **Host** | Floor plan, seating guests, holding tables, the reservation book |
-| **Waiter** | Taking orders, sending rounds, firing courses, serving, closing bills, clearing tables |
+| **Waiter** | Taking orders, sending rounds, firing courses, serving, taking payments, printing receipts, closing bills, clearing tables |
 | **Kitchen** | Kitchen display for their station, the kitchen pass, marking dishes as sold out ("86") |
 | **Bar** | Bar display, marking drinks as sold out |
-| **Manager** | Everything above, plus menu, stations, tables and staff management |
-| **Accountant** | Role is in place; payments and reports are on the roadmap |
+| **Manager** | Everything above, plus menu, stations, tables, staff management and the tip pool shares |
+| **Accountant** | The daily report: sales, VAT, payments, takings by staff, the tip distribution and every check with its receipt |
 
 ### The service flow
 
 - **Reservations:** day view, double-booking protection (a booking blocks its table for two hours), capacity checks, confirm / seat / reschedule / cancel, and no-show (only once the booking time has passed).
 - **Tables:** live floor plan. A table turns *Reserved* automatically 45 minutes before a booking and is held for up to 20 minutes for late guests. Hosts can also hold a table manually.
 - **Orders:** an order is an open tab sent in rounds. Items belong to courses (starter, main, dessert); later courses wait until they are fired ("Fire mains"), while drinks go to the bar straight away. Waiters can seat walk-ins simply by starting an order.
+- **Paying:** the waiter takes the payment at the table, splits the bill if the guests want, prints the receipt and closes the order once everything is served and paid.
 - **Kitchen and bar displays:** each station sees only its own tickets, with timers, allergens, upcoming held courses and an *All day* count per dish. The kitchen pass sees every kitchen item and can fire the next course. When food is ready, the waiter gets a notification instantly.
 - **Menu:** categories, dishes, prices, the 14 EU allergens (LMIV) and configurable stations (Grill, Cold, Pastry, Bar, ...). Kitchen and bar can mark items on their own side as sold out.
 - **Staff:** create accounts, change roles, deactivate, reset passwords.
-- **Dashboard:** live numbers per role: covers tonight, tables seated, open tickets, items sold out, average ticket time.
+- **Dashboard:** live numbers per role: covers tonight, tables seated, open tickets, items sold out, average ticket time, checks settled, net sales, average check.
+
+### Payments
+
+- **Split bills:** pay by items (each guest pays for what they had) or split the amount equally, with as many payments per order as needed.
+- **Cash and card:** for cash the dialog shows the change, and "Given" must cover the amount plus the tip.
+- **Tips:** quick percentages or any amount, "keep the change" when the guest says "Stimmt so", and "total incl. tip" when the guest says "make it 18".
+- **Tip pool:** tips are split between service, kitchen and bar by shares the manager sets (60, 30 and 10 percent by default), then equally among the people who worked in each group.
+- **Receipts with German VAT:** 7% for food and 19% for drinks, with net, VAT and gross per rate, every payment with its tip, and for cash the amount given and the change.
+- **Daily report:** sales, VAT per rate, payments by method, cancelled and voided orders, takings per staff member, the tip distribution and the checks list. Every check of the day can be found by its order number and opens its receipt, ready to print.
+
+The receipts are demo receipts without a TSE signature (KassenSichV), so the app is not a certified cash register.
 
 ### Business rules enforced on the server
 
 - An item that was 86'd after the waiter added it can't be sent to the kitchen.
 - A table with an open order can't be cleared; a table with upcoming bookings can't be deleted.
 - Once items have been sent, an order can't be cancelled. A manager can void it, with a reason.
+- An order closes only when it is fully paid. An order with payments can't be cancelled or voided, and a closed order can't change any more: no items, prices or payments.
 - A waiter with open orders can't be deactivated; the last active manager can't be removed; nobody can change their own role or lock themselves out.
 - Kitchen staff can't see bar tickets and vice versa, and each side can only 86 its own items.
 - Order numbers (`261207-001`) restart every day at local midnight (Europe/Berlin).
@@ -85,6 +100,9 @@ flowchart LR
 - **Repository and Unit of Work.** One `SaveChangesAsync` per use case, so changes that belong together commit together (for example, a guest arrives: the reservation and the table change in one transaction).
 - **DTOs everywhere.** Entities never leave the API, so password hashes and internal fields are never exposed.
 - **Snapshot pattern.** Order lines store the price, name, station and allergens at the moment of ordering, so editing the menu never changes past bills.
+- **VAT rate snapshotted per line.** Each order item stores its VAT rate when it is ordered, so a later change to the menu or to the rate never changes a past receipt.
+- **VAT rounded per receipt.** Each receipt rounds its VAT once per rate. The daily report is the sum of those receipts, not a new calculation from the day's gross, so it matches the receipts to the cent.
+- **Payments inside the Order aggregate.** Payments are taken through `Order`, which checks each one against what is still open, so the paid amount can never exceed the total.
 - **Derived state.** *Reserved* on the floor plan is calculated from upcoming bookings instead of being stored, so it can't get out of sync.
 - **Real-time updates as signals.** SignalR only says that something changed (`OrderChanged`, `FloorChanged`, `MenuChanged`, `ItemReady`), and screens reload the data over REST. A missed message can't leave a screen showing wrong data. Connections are grouped per station, kitchen pass and floor.
 - **Authorization on the server.** Role checks on every endpoint, plus per-station rules in the services. Hiding a button in the UI is never the only protection.
@@ -148,6 +166,7 @@ Open http://localhost:5173.
 | `manager@restaurantos.local` | Manager | `Seed:ManagerPassword` |
 | `sara@restaurantos.local` | Host | `Seed:StaffPassword` |
 | `lukas@restaurantos.local` | Waiter | `Seed:StaffPassword` |
+| `jonas@restaurantos.local` | Waiter | `Seed:StaffPassword` |
 | `mia@restaurantos.local` | Kitchen | `Seed:StaffPassword` |
 | `tom@restaurantos.local` | Bar | `Seed:StaffPassword` |
 | `clara@restaurantos.local` | Accountant | `Seed:StaffPassword` |
@@ -171,12 +190,16 @@ dotnet test
 
 | Endpoint | Purpose |
 |---|---|
-| `/api/auth` | Sign in, current user |
+| `/api/auth` | Sign in, current user, one-click demo sign-in per role (demo mode only) |
 | `/api/menu/categories`, `/api/menu/items` | Menu, prices, allergens, availability |
 | `/api/stations` | Kitchen and bar stations |
 | `/api/tables` | Floor plan and table status |
 | `/api/reservations` | Reservation book |
 | `/api/orders` | Orders, rounds, courses, serving, closing, voiding |
+| `/api/orders/{id}/payments` | Take a payment: by items or an amount, cash or card, with a tip |
+| `/api/orders/{id}/receipt` | Receipt with VAT per rate, payments and tips |
+| `/api/reports/daily`, `/api/reports/today` | Daily report with the checks list, and today's numbers for the dashboard |
+| `/api/settings/tip-pool` | Tip pool shares for service, kitchen and bar |
 | `/api/kitchen` | Station and pass tickets, ticket-time stats |
 | `/api/staff` | Staff accounts and roles |
 | `/hubs/kitchen` | SignalR hub for live updates |
@@ -211,13 +234,17 @@ RestaurantOS/
 
 **v1.1 (done):** domain unit tests and PostgreSQL integration tests (37 tests), CI with GitHub Actions, and the backend moved to `backend/src` and `backend/tests`.
 
+**v1.2 (done):** payments: split bills, cash and card, tips and the tip pool, receipts with German VAT and the daily report with the checks list (111 tests in total).
+
 Next:
 
 - [x] Automated tests: xUnit for the domain rules, integration tests with Testcontainers
 - [x] Continuous integration with GitHub Actions
 - [ ] Deployment (Docker, EU hosting)
 - [ ] Refresh tokens and rate limiting on sign-in
-- [ ] Payments: cash and card, split bills, tips, end-of-day close (a real POS in Germany also needs a certified TSE under KassenSichV)
+- [x] Payments: cash and card, split bills, tips, daily report
+- [ ] Certified TSE for the receipts (a real POS in Germany needs one under KassenSichV)
+- [ ] Shifts and clock-in (tip split by hours)
 - [ ] Staff chat and table assignment per waiter
 - [ ] QR menu (German and English) and online booking
 - [ ] Recipes and stock, food cost, HACCP log
