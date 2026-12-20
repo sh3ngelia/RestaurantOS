@@ -123,12 +123,18 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing") 
     using var scope = app.Services.CreateScope();
 
     if (demoEnabled)
+    {
         await scope.ServiceProvider.MigrateDatabaseAsync();
-
-    var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
-    await seeder.SeedAsync();
-    var demoSeeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
-    await demoSeeder.SeedAsync();
+        // The free server sleeps and restarts, so the 04:00 reset can be missed. Every start begins fresh.
+        await scope.ServiceProvider.GetRequiredService<DemoDataReset>().ResetAsync();
+    }
+    else
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
+        await seeder.SeedAsync();
+        var demoSeeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
+        await demoSeeder.SeedAsync();
+    }
 }
 
 app.UseHttpsRedirection();
