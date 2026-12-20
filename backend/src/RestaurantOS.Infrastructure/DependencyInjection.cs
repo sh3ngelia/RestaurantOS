@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderRepository, OrderRepository>();
 
         services.AddScoped<DemoDataSeeder>();
+        services.AddSingleton<IDemoAccounts, DemoAccounts>();
 
         return services;
     }

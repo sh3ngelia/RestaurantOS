@@ -13,6 +13,7 @@ public class StaffService : IStaffService
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDemoAccounts _demoAccounts;
     private readonly IValidator<CreateStaffRequest> _createValidator;
     private readonly IValidator<UpdateStaffProfileRequest> _profileValidator;
     private readonly IValidator<ChangeRoleRequest> _roleValidator;
@@ -24,6 +25,7 @@ public class StaffService : IStaffService
         IPasswordHasher passwordHasher,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUser,
+        IDemoAccounts demoAccounts,
         IValidator<CreateStaffRequest> createValidator,
         IValidator<UpdateStaffProfileRequest> profileValidator,
         IValidator<ChangeRoleRequest> roleValidator,
@@ -34,6 +36,7 @@ public class StaffService : IStaffService
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
+        _demoAccounts = demoAccounts;
         _createValidator = createValidator;
         _profileValidator = profileValidator;
         _roleValidator = roleValidator;
@@ -74,6 +77,7 @@ public class StaffService : IStaffService
         await _profileValidator.ValidateAndThrowAsync(request, cancellationToken);
 
         var user = await GetUserOrThrowAsync(id, cancellationToken);
+        EnsureNotDemoAccount(user);
 
         if (await _userRepository.ExistsByEmailAsync(request.Email, id, cancellationToken))
             throw new ConflictException($"A staff member with email '{request.Email.Trim()}' already exists.");
@@ -90,6 +94,7 @@ public class StaffService : IStaffService
 
         var user = await GetUserOrThrowAsync(id, cancellationToken);
         EnsureNotSelf(user, "change your own role");
+        EnsureNotDemoAccount(user);
 
         if (user.Role == UserRole.Manager && request.Role != UserRole.Manager)
             await EnsureNotLastActiveManagerAsync(user, cancellationToken);
@@ -104,6 +109,7 @@ public class StaffService : IStaffService
     {
         var user = await GetUserOrThrowAsync(id, cancellationToken);
         EnsureNotSelf(user, "deactivate your own account");
+        EnsureNotDemoAccount(user);
 
         var openOrders = await _orderRepository.CountOpenByWaiterAsync(user.Id, cancellationToken);
         if (openOrders > 0)
@@ -132,6 +138,8 @@ public class StaffService : IStaffService
         await _passwordValidator.ValidateAndThrowAsync(request, cancellationToken);
 
         var user = await GetUserOrThrowAsync(id, cancellationToken);
+        EnsureNotDemoAccount(user);
+
         user.ChangePassword(_passwordHasher.Hash(request.NewPassword));
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -145,6 +153,13 @@ public class StaffService : IStaffService
     {
         if (user.Id == _currentUser.UserId)
             throw new ConflictException($"You cannot {action}.");
+    }
+
+    // The demo sign-in buttons log in as these accounts, so visitors must not lock them out.
+    private void EnsureNotDemoAccount(User user)
+    {
+        if (_demoAccounts.IsProtected(user))
+            throw new ForbiddenException("Not available in the demo");
     }
 
     private async Task EnsureNotLastActiveManagerAsync(User user, CancellationToken cancellationToken)
