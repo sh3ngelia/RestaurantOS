@@ -1,9 +1,14 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RestaurantOS.Application.Authentication;
+using RestaurantOS.Application.Staff;
 using RestaurantOS.Application.Tables;
+using RestaurantOS.Domain.Enums;
 using RestaurantOS.Infrastructure.Persistence;
 
 namespace RestaurantOS.IntegrationTests;
@@ -62,12 +67,64 @@ public class DemoTests : ApiTestBase
         using (var scope = Factory.Demo.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<DemoDataReset>().ResetAsync();
 
-        Assert.Equal(SeededRows, await CountNonEmptyTablesAsync());
+        Assert.Equal(SeededRows, await CountNonEmptyTablesAsync(Factory.Demo));
     }
 
-    private async Task<Dictionary<string, int>> CountNonEmptyTablesAsync()
+    [Fact]
+    public async Task Startup_InDemoMode_ResetsData()
     {
-        using var scope = Factory.Demo.Services.CreateScope();
+        var manager = await LoginAsync(Factory.Demo, Manager);
+        await PostAsync<TableResponse>(manager, "/api/tables", new CreateTableRequest(Factory.NextTableNumber(), 4));
+
+        await using var restarted = Factory.CreateDemo();
+
+        Assert.Equal(SeededRows, await CountNonEmptyTablesAsync(restarted));
+    }
+
+    [Theory]
+    [InlineData("profile")]
+    [InlineData("role")]
+    [InlineData("deactivate")]
+    [InlineData("reset-password")]
+    public async Task ChangeStaff_SeededAccountInDemoMode_Returns403(string change)
+    {
+        var manager = await LoginAsync(Factory.Demo, Manager);
+        var staff = await manager.GetFromJsonAsync<List<StaffResponse>>("/api/staff", Json);
+
+        var response = await ChangeStaffAsync(manager, staff!.Single(member => member.Email == Host), change);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("Not available in the demo", (await ReadAsync<ProblemDetails>(response)).Detail);
+    }
+
+    [Theory]
+    [InlineData("profile")]
+    [InlineData("role")]
+    [InlineData("deactivate")]
+    [InlineData("reset-password")]
+    public async Task ChangeStaff_CreatedByVisitorInDemoMode_Succeeds(string change)
+    {
+        var manager = await LoginAsync(Factory.Demo, Manager);
+        var email = $"visitor-{Guid.NewGuid():N}@test.local";
+        var created = await PostAsync<StaffResponse>(manager, "/api/staff", new CreateStaffRequest("Visitor", "Waiter", email, "visitor-password-1", UserRole.Waiter));
+
+        var response = await ChangeStaffAsync(manager, created, change);
+
+        Assert.True(response.IsSuccessStatusCode, $"{change} returned {(int)response.StatusCode}");
+    }
+
+    private static Task<HttpResponseMessage> ChangeStaffAsync(HttpClient manager, StaffResponse member, string change) => change switch
+    {
+        "profile" => manager.PutAsJsonAsync($"/api/staff/{member.Id}", new UpdateStaffProfileRequest(member.FirstName, member.LastName, $"changed-{member.Email}"), Json),
+        "role" => manager.PatchAsJsonAsync($"/api/staff/{member.Id}/role", new ChangeRoleRequest(UserRole.Bar), Json),
+        "deactivate" => manager.PostAsync($"/api/staff/{member.Id}/deactivate", null),
+        "reset-password" => manager.PostAsJsonAsync($"/api/staff/{member.Id}/reset-password", new ResetPasswordRequest("changed-password-1"), Json),
+        _ => throw new ArgumentOutOfRangeException(nameof(change))
+    };
+
+    private static async Task<Dictionary<string, int>> CountNonEmptyTablesAsync(WebApplicationFactory<Program> demo)
+    {
+        using var scope = demo.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
         var counts = new Dictionary<string, int>();
 

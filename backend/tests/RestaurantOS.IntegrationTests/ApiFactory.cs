@@ -24,8 +24,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public int NextTableNumber() => Interlocked.Increment(ref _lastTableNumber);
 
+    public WebApplicationFactory<Program> Demo => _demo ??= CreateDemo();
+
     // Demo mode gets its own empty database: it migrates at startup and its reset truncates every table.
-    public WebApplicationFactory<Program> Demo => _demo ??= WithWebHostBuilder(builder =>
+    // Every call starts another app on that database, like a restart of the server.
+    public WebApplicationFactory<Program> CreateDemo() => WithWebHostBuilder(builder =>
     {
         builder.UseSetting("Demo:Enabled", "true");
         builder.UseSetting("ConnectionStrings:DefaultConnection", DemoConnectionString);
