@@ -29,6 +29,10 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.PaidAt)
             .IsRequired();
 
+        // A first and a last name of up to 100 characters each, and the space between them.
+        builder.Property(p => p.ReceivedByName)
+            .HasMaxLength(201);
+
         builder.Ignore(p => p.Change);
 
         builder.HasOne<User>()

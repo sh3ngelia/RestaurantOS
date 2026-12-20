@@ -10,6 +10,7 @@ public class Payment : BaseEntity
     public decimal Tip { get; private set; }
     public PaymentMethod Method { get; private set; }
     public Guid ReceivedByUserId { get; private set; }
+    public string? ReceivedByName { get; private set; }
     public DateTime PaidAt { get; private set; }
     public decimal? AmountTendered { get; private set; }
 
@@ -49,6 +50,8 @@ public class Payment : BaseEntity
     }
 
     public decimal? Change => AmountTendered - Amount - Tip;
+
+    internal void KeepReceiverName(string? name) => ReceivedByName = name;
 
     public override void SoftDelete() => throw new DomainException("A payment can't be deleted. Refunds are not supported.");
 

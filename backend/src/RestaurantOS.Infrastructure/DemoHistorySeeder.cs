@@ -229,7 +229,7 @@ public class DemoHistorySeeder
             }
 
             Pay(order, random, visit, payAt);
-            order.Close();
+            order.Close(visit.Table.TableNumber, new Dictionary<Guid, string> { [visit.Waiter.Id] = visit.Waiter.FullName });
             return new DemoOrder(order, visit.OpenedAt, visit.EndedAt);
         }
 

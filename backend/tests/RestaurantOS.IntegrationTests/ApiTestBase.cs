@@ -33,12 +33,12 @@ public abstract class ApiTestBase
 
     protected ApiFactory Factory { get; }
 
-    protected Task<HttpClient> LoginAsync(string email) => LoginAsync(Factory, email);
+    protected Task<HttpClient> LoginAsync(string email, string? password = null) => LoginAsync(Factory, email, password);
 
-    protected static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> factory, string email)
+    protected static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> factory, string email, string? password = null)
     {
         var client = factory.CreateClient();
-        var password = email == Manager ? ApiFactory.ManagerPassword : ApiFactory.StaffPassword;
+        password ??= email == Manager ? ApiFactory.ManagerPassword : ApiFactory.StaffPassword;
 
         var auth = await PostAsync<AuthResponse>(client, "/api/auth/login", new LoginRequest(email, password));
 

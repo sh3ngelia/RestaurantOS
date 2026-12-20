@@ -35,6 +35,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.VoidReason)
             .HasMaxLength(500);
 
+        // A first and a last name of up to 100 characters each, and the space between them.
+        builder.Property(o => o.ClosedWaiterName)
+            .HasMaxLength(201);
+
         builder.Ignore(o => o.TotalAmount);
         builder.Ignore(o => o.PaidAmount);
         builder.Ignore(o => o.Balance);

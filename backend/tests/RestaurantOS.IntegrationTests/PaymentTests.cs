@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Mvc;
 using RestaurantOS.Application.Menu;
 using RestaurantOS.Application.Orders;
 using RestaurantOS.Application.Receipts;
+using RestaurantOS.Application.Staff;
+using RestaurantOS.Application.Tables;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.IntegrationTests;
@@ -109,6 +111,25 @@ public class PaymentTests : ApiTestBase
 
         Assert.All(attempts, response => Assert.False(response.IsSuccessStatusCode, response.RequestMessage?.RequestUri?.ToString()));
         Assert.Equal(printed, await waiter.GetStringAsync(receiptUrl));
+    }
+
+    [Fact]
+    public async Task ClosedOrder_WaiterRenamedAndTableRenumbered_ReceiptStaysIdentical()
+    {
+        var manager = await LoginAsync(Manager);
+        var email = $"waiter-{Guid.NewGuid():N}@test.local";
+        var member = await PostAsync<StaffResponse>(manager, "/api/staff", new CreateStaffRequest("Nino", "Beridze", email, "fake-waiter-1", UserRole.Waiter));
+        var waiter = await LoginAsync(email, "fake-waiter-1");
+        var order = await ServedOrderAsync(waiter, await CreateDishAsync("Elarji"));
+        await PayAsync(waiter, order.Id, new TakePaymentRequest(12.50m, null, PaymentMethod.Card, 1m, null));
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/close");
+        var receiptUrl = $"/api/orders/{order.Id}/receipt";
+        var printed = await manager.GetStringAsync(receiptUrl);
+
+        (await manager.PutAsJsonAsync($"/api/staff/{member.Id}", new UpdateStaffProfileRequest("Nina", "Lomidze", email), Json)).EnsureSuccessStatusCode();
+        (await manager.PutAsJsonAsync($"/api/tables/{order.TableId}", new UpdateTableRequest(Factory.NextTableNumber(), 4), Json)).EnsureSuccessStatusCode();
+
+        Assert.Equal(printed, await manager.GetStringAsync(receiptUrl));
     }
 
     [Fact]

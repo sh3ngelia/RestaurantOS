@@ -9,6 +9,8 @@ internal static class TestData
 
     public static readonly Guid WaiterId = Guid.NewGuid();
 
+    public static readonly IReadOnlyDictionary<Guid, string> StaffNames = new Dictionary<Guid, string> { [WaiterId] = "Lukas Weber" };
+
     public static Station Kitchen() => new("Kitchen", PreparationStation.Kitchen, firesImmediately: false, displayOrder: 1);
 
     public static Station Bar() => new("Bar", PreparationStation.Bar, firesImmediately: true, displayOrder: 2);

@@ -38,7 +38,7 @@ public class OrderTests
         var order = OrderWith(30m);
         ServeAll(order);
         order.AddPayment(30m, PaymentMethod.Card, 0m, WaiterId, Now);
-        order.Close();
+        order.Close(4, StaffNames);
 
         Assert.Throws<DomainException>(() => Changes[change](order));
     }
@@ -125,7 +125,7 @@ public class OrderTests
         order.AddItem(Dish("Steak", 30m, Kitchen()), 1, Course.Main);
         order.SendRound([], Now);
 
-        Assert.Throws<DomainException>(() => order.Close());
+        Assert.Throws<DomainException>(() => order.Close(4, StaffNames));
     }
 
     [Fact]

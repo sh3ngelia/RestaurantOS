@@ -232,6 +232,13 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("ClosedTableNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ClosedWaiterName")
+                        .HasMaxLength(201)
+                        .HasColumnType("character varying(201)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -420,6 +427,10 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("PaidAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReceivedByName")
+                        .HasMaxLength(201)
+                        .HasColumnType("character varying(201)");
 
                     b.Property<Guid>("ReceivedByUserId")
                         .HasColumnType("uuid");

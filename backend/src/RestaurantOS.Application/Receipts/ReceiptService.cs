@@ -34,7 +34,9 @@ public class ReceiptService : IReceiptService
         var order = await _orderRepository.GetByIdAsync(orderId, cancellationToken)
             ?? throw new NotFoundException("Order", orderId);
 
-        var table = order.TableId is { } tableId ? await _tableRepository.GetByIdAsync(tableId, cancellationToken) : null;
+        // A closed order prints what was saved when it closed; an open one shows the current table and names.
+        var tableNumber = order.ClosedTableNumber
+            ?? (order.TableId is { } tableId ? (await _tableRepository.GetByIdAsync(tableId, cancellationToken))?.TableNumber : null);
         var staff = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id, u => u.FullName);
 
         var issuedAtUtc = order.Payments.Count > 0
@@ -65,15 +67,15 @@ public class ReceiptService : IReceiptService
                 p.Tip,
                 p.AmountTendered,
                 p.Change,
-                staff.GetValueOrDefault(p.ReceivedByUserId)))
+                p.ReceivedByName ?? staff.GetValueOrDefault(p.ReceivedByUserId)))
             .ToList();
 
         return new ReceiptResponse(
             _restaurant.Name,
             _restaurant.Address,
             order.OrderNumber,
-            table?.TableNumber,
-            order.WaiterId is { } waiterId ? staff.GetValueOrDefault(waiterId) : null,
+            tableNumber,
+            order.ClosedWaiterName ?? (order.WaiterId is { } waiterId ? staff.GetValueOrDefault(waiterId) : null),
             RestaurantClock.ToLocal(issuedAtUtc),
             lines,
             order.TotalAmount,

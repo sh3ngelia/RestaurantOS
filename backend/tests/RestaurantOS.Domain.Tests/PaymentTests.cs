@@ -123,7 +123,7 @@ public class PaymentTests
         ServeAll(order);
         order.AddPayment(20m, PaymentMethod.Card, 0m, WaiterId, Now);
 
-        var ex = Assert.Throws<DomainException>(() => order.Close());
+        var ex = Assert.Throws<DomainException>(() => order.Close(4, StaffNames));
 
         Assert.Contains("10.00", ex.Message);
     }
@@ -136,7 +136,7 @@ public class PaymentTests
         order.AddPayment(20m, PaymentMethod.Cash, 0m, WaiterId, Now);
         order.AddPayment(22.50m, PaymentMethod.Card, 4m, WaiterId, Now);
 
-        order.Close();
+        order.Close(4, StaffNames);
 
         Assert.Equal(OrderStatus.Closed, order.Status);
     }

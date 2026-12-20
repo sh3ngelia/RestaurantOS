@@ -12,6 +12,7 @@ public class OrderService : IOrderService
 {
     private readonly IOrderRepository _orderRepository;
     private readonly ITableRepository _tableRepository;
+    private readonly IUserRepository _userRepository;
     private readonly IMenuItemRepository _menuItemRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUser;
@@ -26,6 +27,7 @@ public class OrderService : IOrderService
     public OrderService(
         IOrderRepository orderRepository,
         ITableRepository tableRepository,
+        IUserRepository userRepository,
         IMenuItemRepository menuItemRepository,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUser,
@@ -39,6 +41,7 @@ public class OrderService : IOrderService
     {
         _orderRepository = orderRepository;
         _tableRepository = tableRepository;
+        _userRepository = userRepository;
         _menuItemRepository = menuItemRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
@@ -171,8 +174,14 @@ public class OrderService : IOrderService
         ChangeAsync(orderId, o => o.CancelItem(itemId), cancellationToken);
 
 
-    public Task<OrderResponse> CloseAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, o => o.Close(), cancellationToken);
+    public async Task<OrderResponse> CloseAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
+        var table = order.TableId is { } tableId ? await _tableRepository.GetByIdAsync(tableId, cancellationToken) : null;
+        var staffNames = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id, u => u.FullName);
+
+        return await ApplyAsync(order, o => o.Close(table?.TableNumber, staffNames), cancellationToken);
+    }
 
     public Task<OrderResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.Cancel(), cancellationToken);

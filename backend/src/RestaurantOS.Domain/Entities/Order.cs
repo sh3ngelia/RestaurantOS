@@ -17,6 +17,10 @@ public class Order : BaseEntity
     public string? Notes { get; private set; }
     public string? VoidReason { get; private set; }
 
+    // Kept as they were at closing, so renaming staff or renumbering a table later can't change a reprinted receipt.
+    public int? ClosedTableNumber { get; private set; }
+    public string? ClosedWaiterName { get; private set; }
+
     public Course? CurrentCourse { get; private set; }
 
     private readonly List<OrderItem> _items = new();
@@ -207,7 +211,7 @@ public class Order : BaseEntity
         return payment;
     }
 
-    public void Close()
+    public void Close(int? tableNumber, IReadOnlyDictionary<Guid, string> staffNames)
     {
         EnsureOpen();
 
@@ -219,6 +223,11 @@ public class Order : BaseEntity
 
         if (Balance > 0)
             throw new DomainException($"{Money(Balance)} is still open on this bill. Take the payment before closing the order.");
+
+        ClosedTableNumber = tableNumber;
+        ClosedWaiterName = WaiterId is { } waiterId ? staffNames.GetValueOrDefault(waiterId) : null;
+        foreach (var payment in _payments)
+            payment.KeepReceiverName(staffNames.GetValueOrDefault(payment.ReceivedByUserId));
 
         Status = OrderStatus.Closed;
         MarkAsUpdated();
