@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml/badge.svg)](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml)
 
-**Live demo:** <URL>. Every role can be tried with one click, no account needed. The first visit can take up to a minute because the backend runs on free hosting and has to wake up. The demo resets every night.
+**Live demo:** https://restaurantos-dusky.vercel.app. Every role can be tried with one click, no account needed. The first visit can take up to a minute because the backend runs on free hosting and has to wake up. The demo resets every night.
 
 A restaurant management system for a full evening of service: from the reservation book to the closed bill, with live kitchen and bar displays and a separate view for every role in the restaurant.
 
