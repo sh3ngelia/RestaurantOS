@@ -132,12 +132,13 @@ public class ReportService : IReportService
         Dictionary<Guid, User> users,
         Dictionary<Guid, int> tableNumbers)
     {
+        // A closed order shows the table and waiter saved when it closed, as its receipt does.
         ReportCheck Check(Order order, DateTime closedAtUtc, decimal total, CheckStatus status) => new(
             order.Id,
             order.OrderNumber,
             RestaurantClock.ToLocal(closedAtUtc),
-            order.TableId is { } tableId && tableNumbers.TryGetValue(tableId, out var number) ? number : null,
-            order.WaiterId is { } waiterId ? users.GetValueOrDefault(waiterId)?.FullName : null,
+            order.ClosedTableNumber ?? (order.TableId is { } tableId && tableNumbers.TryGetValue(tableId, out var number) ? number : null),
+            order.ClosedWaiterName ?? (order.WaiterId is { } waiterId ? users.GetValueOrDefault(waiterId)?.FullName : null),
             total,
             order.Payments.Count switch
             {

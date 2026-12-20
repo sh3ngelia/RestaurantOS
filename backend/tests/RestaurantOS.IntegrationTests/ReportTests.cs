@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 using RestaurantOS.Application.Orders;
 using RestaurantOS.Application.Reports;
 using RestaurantOS.Application.Staff;
+using RestaurantOS.Application.Tables;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.IntegrationTests;
@@ -14,6 +15,7 @@ public class ReportTests : ApiTestBase
     // Payments are taken on a day of their own, so checks from other tests don't count.
     private static readonly DateTimeOffset ReportDay = new(2031, 3, 12, 19, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset ChecksDay = new(2031, 3, 13, 19, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset RenamedDay = new(2031, 3, 14, 19, 0, 0, TimeSpan.Zero);
 
     public ReportTests(ApiFactory factory) : base(factory)
     {
@@ -72,6 +74,26 @@ public class ReportTests : ApiTestBase
         Assert.Equal(
             [(card.OrderNumber, CheckPayment.Card, 0m), (split.OrderNumber, CheckPayment.Split, 1m)],
             report!.Checks.Select(c => (c.OrderNumber, c.PaidBy!.Value, c.Tip)));
+    }
+
+    [Fact]
+    public async Task Daily_WaiterRenamedAndTableRenumberedAfterClosing_CheckShowsSavedValues()
+    {
+        var manager = await LoginAsync(Manager);
+        var email = $"waiter-{Guid.NewGuid():N}@test.local";
+        var member = await PostAsync<StaffResponse>(manager, "/api/staff", new CreateStaffRequest("Nino", "Beridze", email, "fake-waiter-1", UserRole.Waiter));
+        var waiter = await LoginAsync(email, "fake-waiter-1");
+        var cashier = await LoginAsync(Factory.WithClock(new FakeTimeProvider(RenamedDay)), email, "fake-waiter-1");
+        var order = await ServedOrderAsync(waiter, await CreateDishAsync("Kharcho"));
+        await PayAsync(cashier, order.Id, new TakePaymentRequest(12.50m, null, PaymentMethod.Card, 0m, null));
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/close");
+        (await manager.PutAsJsonAsync($"/api/staff/{member.Id}", new UpdateStaffProfileRequest("Nina", "Lomidze", email), Json)).EnsureSuccessStatusCode();
+        (await manager.PutAsJsonAsync($"/api/tables/{order.TableId}", new UpdateTableRequest(Factory.NextTableNumber(), 4), Json)).EnsureSuccessStatusCode();
+
+        var report = await manager.GetFromJsonAsync<DailyReportResponse>("/api/reports/daily?date=2031-03-14", Json);
+
+        var check = Assert.Single(report!.Checks);
+        Assert.Equal((order.TableNumber, "Nino Beridze"), (check.TableNumber, check.WaiterName));
     }
 
     [Fact]
