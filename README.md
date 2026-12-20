@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml/badge.svg)](https://github.com/sh3ngelia/RestaurantOS/actions/workflows/ci.yml)
 
-**Live demo:** <VERCEL_URL>. Every role can be tried with one click, no account needed. The first visit can take up to a minute because the backend runs on free hosting and has to wake up. The demo resets every night.
+**Live demo:** <URL>. Every role can be tried with one click, no account needed. The first visit can take up to a minute because the backend runs on free hosting and has to wake up. The demo resets every night.
 
 A restaurant management system for a full evening of service: from the reservation book to the closed bill, with live kitchen and bar displays and a separate view for every role in the restaurant.
 
@@ -240,7 +240,7 @@ Next:
 
 - [x] Automated tests: xUnit for the domain rules, integration tests with Testcontainers
 - [x] Continuous integration with GitHub Actions
-- [ ] Deployment (Docker, EU hosting)
+- [x] Deployment: the API as a Docker image on Render, PostgreSQL on Neon, the frontend on Vercel
 - [ ] Refresh tokens and rate limiting on sign-in
 - [x] Payments: cash and card, split bills, tips, daily report
 - [ ] Certified TSE for the receipts (a real POS in Germany needs one under KassenSichV)
