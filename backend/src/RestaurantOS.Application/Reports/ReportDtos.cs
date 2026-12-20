@@ -14,7 +14,8 @@ public record DailyReportResponse(
     IReadOnlyList<StaffTakings> TakingsByStaff,
     TipDistributionResponse TipDistribution,
     OrderLosses Cancelled,
-    OrderLosses Voided);
+    OrderLosses Voided,
+    IReadOnlyList<ReportCheck> Checks);
 
 public record ReportVatLine(VatRate Rate, string Letter, decimal Percent, decimal Net, decimal Vat, decimal Gross);
 
@@ -34,5 +35,31 @@ public record TipGroupTotal(TipGroup Group, int SharePercent, decimal Amount);
 public record TipPoolMember(Guid UserId, string FullName, UserRole Role, TipGroup Group, bool Worked, decimal Amount);
 
 public record OrderLosses(int Count, decimal Value);
+
+public enum CheckStatus
+{
+    Closed,
+    Cancelled,
+    Voided
+}
+
+public enum CheckPayment
+{
+    Cash,
+    Card,
+    Split
+}
+
+// ClosedAt is restaurant time. A cancelled or voided check shows the value of its items, as the losses do.
+public record ReportCheck(
+    Guid OrderId,
+    string OrderNumber,
+    DateTime ClosedAt,
+    int? TableNumber,
+    string? WaiterName,
+    decimal Total,
+    CheckPayment? PaidBy,
+    decimal Tip,
+    CheckStatus Status);
 
 public record DaySummaryResponse(DateOnly Date, int ChecksSettled, decimal? NetSales, decimal? AverageCheck);

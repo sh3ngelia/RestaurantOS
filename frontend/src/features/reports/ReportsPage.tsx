@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { CircleAlert, ReceiptText, RefreshCw, Settings2 } from 'lucide-react'
 
@@ -15,13 +15,11 @@ import { formatDay, isDayKey, todayKey } from '@/lib/dates'
 import { formatPrice } from '@/lib/format'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
+import { ChecksSection } from './components/ChecksSection'
+import { Section } from './components/Section'
 import { useDailyReport } from './hooks'
+import { td, tdNumber, th, thNumber } from './table'
 import { TIP_GROUP_LABELS, membersByGroup, withNobodyTicked } from './tips'
-
-const th = 'pb-1.5 text-left text-xs font-normal text-muted-foreground'
-const thNumber = cn(th, 'text-right')
-const td = 'py-1.5'
-const tdNumber = 'py-1.5 text-right tabular-nums'
 
 /** The accountant's day: sales, VAT, payments, tips and how the tips are shared. */
 export function ReportsPage() {
@@ -297,6 +295,8 @@ function ReportBody({ report, distribution, worked, refreshing, onWorkedChange }
           </div>
         </div>
       </Section>
+
+      <ChecksSection checks={report.checks} />
     </div>
   )
 }
@@ -308,34 +308,6 @@ function Figure({ label, value, caption }: { label: string; value: ReactNode; ca
       <p className="mt-1 text-2xl leading-none font-semibold tabular-nums">{value}</p>
       {caption && <p className="mt-auto pt-2 text-xs text-muted-foreground">{caption}</p>}
     </div>
-  )
-}
-
-function Section({
-  title,
-  description,
-  actions,
-  children,
-}: {
-  title: string
-  description?: string
-  actions?: ReactNode
-  children: ReactNode
-}) {
-  const headingId = useId()
-  return (
-    <section aria-labelledby={headingId} className="rounded-md border border-border bg-card">
-      <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-2.5">
-        <div>
-          <h2 id={headingId} className="text-sm font-semibold">
-            {title}
-          </h2>
-          {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
-        </div>
-        {actions}
-      </div>
-      <div className="p-4">{children}</div>
-    </section>
   )
 }
 

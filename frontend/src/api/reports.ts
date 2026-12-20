@@ -61,6 +61,23 @@ export interface OrderLosses {
   value: number
 }
 
+export type CheckStatus = 'Closed' | 'Cancelled' | 'Voided'
+export type CheckPayment = 'Cash' | 'Card' | 'Split'
+
+/** One order of the day. A cancelled or voided check shows the value of its items. */
+export interface ReportCheck {
+  orderId: string
+  orderNumber: string
+  /** Restaurant (Berlin) wall-clock time, without an offset. */
+  closedAt: string
+  tableNumber: number | null
+  waiterName: string | null
+  total: number
+  paidBy: CheckPayment | null
+  tip: number
+  status: CheckStatus
+}
+
 export interface DailyReport {
   date: string
   closedOrders: number
@@ -74,6 +91,8 @@ export interface DailyReport {
   tipDistribution: TipDistribution
   cancelled: OrderLosses
   voided: OrderLosses
+  /** Newest first. */
+  checks: ReportCheck[]
 }
 
 /** Today's figures for the dashboard. A waiter gets only their own checks and no sales figures. */

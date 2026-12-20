@@ -10,6 +10,7 @@ public class ReportService : IReportService
     private readonly IOrderRepository _orderRepository;
     private readonly IUserRepository _userRepository;
     private readonly ITipPoolRepository _tipPoolRepository;
+    private readonly ITableRepository _tableRepository;
     private readonly ICurrentUserService _currentUser;
     private readonly TimeProvider _timeProvider;
 
@@ -17,12 +18,14 @@ public class ReportService : IReportService
         IOrderRepository orderRepository,
         IUserRepository userRepository,
         ITipPoolRepository tipPoolRepository,
+        ITableRepository tableRepository,
         ICurrentUserService currentUser,
         TimeProvider timeProvider)
     {
         _orderRepository = orderRepository;
         _userRepository = userRepository;
         _tipPoolRepository = tipPoolRepository;
+        _tableRepository = tableRepository;
         _currentUser = currentUser;
         _timeProvider = timeProvider;
     }
@@ -39,6 +42,7 @@ public class ReportService : IReportService
         var cancelled = await _orderRepository.GetCancelledAsync(fromUtc, toUtc, cancellationToken);
         var users = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id);
         var pool = await _tipPoolRepository.GetAsync(cancellationToken);
+        var tableNumbers = (await _tableRepository.GetAllAsync(cancellationToken)).ToDictionary(t => t.Id, t => t.TableNumber);
 
         var vat = SumVat(settled);
         var grossSales = settled.Sum(o => o.TotalAmount);
@@ -80,7 +84,8 @@ public class ReportService : IReportService
             takings,
             distribution,
             Losses(cancelled.Where(o => o.VoidReason is null)),
-            Losses(cancelled.Where(o => o.VoidReason is not null)));
+            Losses(cancelled.Where(o => o.VoidReason is not null)),
+            ListChecks(settled, cancelled, users, tableNumbers));
     }
 
     public async Task<DaySummaryResponse> GetTodaySummaryAsync(CancellationToken cancellationToken = default)
@@ -120,6 +125,41 @@ public class ReportService : IReportService
 
     private static decimal AverageCheck(decimal grossSales, int checks) =>
         checks == 0 ? 0 : Math.Round(grossSales / checks, 2, MidpointRounding.AwayFromZero);
+
+    private static List<ReportCheck> ListChecks(
+        IEnumerable<Order> settled,
+        IEnumerable<Order> cancelled,
+        Dictionary<Guid, User> users,
+        Dictionary<Guid, int> tableNumbers)
+    {
+        ReportCheck Check(Order order, DateTime closedAtUtc, decimal total, CheckStatus status) => new(
+            order.Id,
+            order.OrderNumber,
+            RestaurantClock.ToLocal(closedAtUtc),
+            order.TableId is { } tableId && tableNumbers.TryGetValue(tableId, out var number) ? number : null,
+            order.WaiterId is { } waiterId ? users.GetValueOrDefault(waiterId)?.FullName : null,
+            total,
+            order.Payments.Count switch
+            {
+                0 => null,
+                1 => order.Payments.Single().Method == PaymentMethod.Cash ? CheckPayment.Cash : CheckPayment.Card,
+                _ => CheckPayment.Split
+            },
+            order.Payments.Sum(p => p.Tip),
+            status);
+
+        // The same times that put each order on this day in the repository queries.
+        return settled
+            .Select(o => Check(o, o.Payments.Max(p => (DateTime?)p.PaidAt) ?? o.UpdatedAt ?? o.CreatedAt, o.TotalAmount, CheckStatus.Closed))
+            .Concat(cancelled.Select(o => Check(
+                o,
+                o.UpdatedAt ?? o.CreatedAt,
+                o.Items.Sum(i => i.TotalPrice),
+                o.VoidReason is null ? CheckStatus.Cancelled : CheckStatus.Voided)))
+            .OrderByDescending(c => c.ClosedAt)
+            .ThenByDescending(c => c.OrderNumber, StringComparer.Ordinal)
+            .ToList();
+    }
 
     private static OrderLosses Losses(IEnumerable<Order> orders)
     {

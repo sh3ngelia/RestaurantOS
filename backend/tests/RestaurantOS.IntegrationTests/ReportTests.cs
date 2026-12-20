@@ -13,6 +13,7 @@ public class ReportTests : ApiTestBase
 {
     // Payments are taken on a day of their own, so checks from other tests don't count.
     private static readonly DateTimeOffset ReportDay = new(2031, 3, 12, 19, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset ChecksDay = new(2031, 3, 13, 19, 0, 0, TimeSpan.Zero);
 
     public ReportTests(ApiFactory factory) : base(factory)
     {
@@ -48,6 +49,29 @@ public class ReportTests : ApiTestBase
                 ["Tom Becker"] = 1.00m
             },
             report.TipDistribution.Staff.Where(s => s.Amount > 0).ToDictionary(s => s.FullName, s => s.Amount));
+    }
+
+    [Fact]
+    public async Task Daily_TwoChecks_ListedNewestFirstWithHowEachWasPaid()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var clock = new FakeTimeProvider(ChecksDay);
+        var cashier = await LoginAsync(Factory.WithClock(clock), Waiter);
+        var split = await ServedOrderAsync(waiter, await CreateDishAsync("Ojakhuri"));
+        var card = await ServedOrderAsync(waiter, await CreateDrinkAsync("Lagidze"));
+        await PayAsync(cashier, split.Id, new TakePaymentRequest(6.25m, null, PaymentMethod.Cash, 0m, null));
+        await PayAsync(cashier, split.Id, new TakePaymentRequest(6.25m, null, PaymentMethod.Card, 1m, null));
+        clock.Advance(TimeSpan.FromHours(1));
+        await PayAsync(cashier, card.Id, new TakePaymentRequest(4.00m, null, PaymentMethod.Card, 0m, null));
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{split.Id}/close");
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{card.Id}/close");
+        var accountant = await LoginAsync(Accountant);
+
+        var report = await accountant.GetFromJsonAsync<DailyReportResponse>("/api/reports/daily?date=2031-03-13", Json);
+
+        Assert.Equal(
+            [(card.OrderNumber, CheckPayment.Card, 0m), (split.OrderNumber, CheckPayment.Split, 1m)],
+            report!.Checks.Select(c => (c.OrderNumber, c.PaidBy!.Value, c.Tip)));
     }
 
     [Fact]
