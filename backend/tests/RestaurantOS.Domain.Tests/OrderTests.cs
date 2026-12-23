@@ -45,6 +45,20 @@ public class OrderTests
         Assert.Throws<DomainException>(() => Changes[change](order));
     }
 
+    [Theory]
+    [InlineData(nameof(MenuItem.Station))]
+    [InlineData(nameof(MenuItem.Category))]
+    public void AddItem_RelatedDataNotLoaded_Throws(string property)
+    {
+        var order = DineInOrder();
+        var dish = Dish("Khinkali", 10m, Kitchen());
+        typeof(MenuItem).GetProperty(property)!.SetValue(dish, null);
+
+        var error = Assert.Throws<InvalidOperationException>(() => order.AddItem(dish, 1, Course.Course1));
+
+        Assert.Contains(property, error.Message);
+    }
+
     [Fact]
     public void AddItem_NewItem_IsDraftUntilSent()
     {

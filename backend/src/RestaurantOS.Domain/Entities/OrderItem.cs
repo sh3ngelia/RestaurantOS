@@ -46,6 +46,12 @@ public class OrderItem : BaseEntity
         ValidateQuantity(quantity);
         ValidateSeatNumber(seatNumber);
 
+        // A missing Include is a programming error, not a broken business rule, so no DomainException.
+        if (menuItem.Station is null)
+            throw new InvalidOperationException($"Menu item '{menuItem.Name}' was loaded without its Station.");
+        if (menuItem.Category is null)
+            throw new InvalidOperationException($"Menu item '{menuItem.Name}' was loaded without its Category.");
+
         OrderId = orderId;
         MenuItemId = menuItem.Id;
         MenuItemName = menuItem.Name;
