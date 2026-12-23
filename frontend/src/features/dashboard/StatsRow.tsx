@@ -252,8 +252,9 @@ function StationTicketsStat({ label, role }: { label: string; role: Role }) {
   const tickets = useKitchenTickets(view)
   const where = choice ? choiceLabel(choice, role, stations.active) : ''
   // Tickets with something to cook; ones only waiting for their course are counted apart.
-  const count = tickets.data?.filter((t) => !isHeldOnly(t) && !isFinished(t)).length ?? 0
-  const onHold = tickets.data?.filter(isHeldOnly).length ?? 0
+  const screen = view?.kind ?? 'station'
+  const count = tickets.data?.filter((t) => !isHeldOnly(t, screen) && !isFinished(t, screen)).length ?? 0
+  const onHold = tickets.data?.filter((t) => isHeldOnly(t, screen)).length ?? 0
 
   let body: ReactNode
   if (stations.isPending || tickets.isPending) {

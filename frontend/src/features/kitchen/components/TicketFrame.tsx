@@ -16,6 +16,7 @@ import {
   isNewAddOn,
   ticketKey,
   ticketTimeState,
+  type ScreenKind,
   type TicketTimeState,
 } from '../rules'
 
@@ -27,6 +28,7 @@ const FRAME_BORDER: Record<TicketTimeState, string> = {
 
 interface TicketFrameProps {
   ticket: KitchenTicket
+  screen: ScreenKind
   now: Date
   /** Shown under the timer, e.g. "Ready to go" on the pass. */
   badge?: ReactNode
@@ -42,9 +44,9 @@ interface TicketFrameProps {
  * Later rounds carry their add-on label, highlighted until someone starts them. A finished ticket
  * is greyed out.
  */
-export function TicketFrame({ ticket, now, badge, highlight = false, footer, children }: TicketFrameProps) {
-  const finished = isFinished(ticket)
-  const onHold = !finished && (isHeldOnly(ticket) || ticket.firedAt === null)
+export function TicketFrame({ ticket, screen, now, badge, highlight = false, footer, children }: TicketFrameProps) {
+  const finished = isFinished(ticket, screen)
+  const onHold = !finished && (isHeldOnly(ticket, screen) || ticket.firedAt === null)
   const idle = finished || onHold
   const elapsed = ticket.firedAt ? now.getTime() - new Date(ticket.firedAt).getTime() : 0
   const state: TicketTimeState = idle ? 'normal' : ticketTimeState(elapsed)
@@ -52,7 +54,7 @@ export function TicketFrame({ ticket, now, badge, highlight = false, footer, chi
   const where = ticket.tableNumber !== null ? `Table ${ticket.tableNumber}` : 'Takeaway'
   const headingId = `ticket-${ticketKey(ticket)}`
   const addOn = addOnLabel(ticket)
-  const isNew = isNewAddOn(ticket)
+  const isNew = isNewAddOn(ticket, screen)
 
   return (
     <article
@@ -95,7 +97,7 @@ export function TicketFrame({ ticket, now, badge, highlight = false, footer, chi
         </div>
         <div className="flex flex-col items-end gap-1">
           {idle || !ticket.firedAt ? (
-            <p className="text-xl leading-none font-semibold">{finished ? finishedLabel(ticket) : 'On hold'}</p>
+            <p className="text-xl leading-none font-semibold">{finished ? finishedLabel(ticket, screen) : 'On hold'}</p>
           ) : (
             <p className={cn('text-3xl leading-none font-semibold tabular-nums', state !== 'normal' && tone.text)}>
               <span className="sr-only">Open for </span>

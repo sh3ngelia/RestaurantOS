@@ -5,8 +5,7 @@ import type { StationType } from './stations'
 import { parseUtc } from '@/lib/dates'
 
 /**
- * A line on a kitchen ticket. Stations see Held, Pending and InProgress; the passes also keep Ready,
- * Served and Cancelled ones until the order is closed.
+ * A line on a kitchen ticket. It stays on it, whatever its status, until the order is closed.
  * Held items were sent but wait for their course to be fired: they have no firedAt and can't be started.
  */
 export interface KitchenTicketItem {
@@ -26,7 +25,7 @@ export interface KitchenTicketItem {
 
 /**
  * One round of an order as the kitchen sees it, limited to the station or type asked for: never the
- * whole order. Fired items, and held ones waiting for their course.
+ * whole order.
  */
 export interface KitchenTicket {
   orderId: string
@@ -38,7 +37,7 @@ export interface KitchenTicket {
   sentAt: string
   /** An add-on nobody has started yet. */
   isNew: boolean
-  /** When the oldest item still open on it was fired. UTC ISO, normalised with "Z"; null if nothing on it has been fired. */
+  /** When the oldest item still open on this screen was fired. UTC ISO, normalised with "Z"; null if nothing on it has been fired. */
   firedAt: string | null
   items: KitchenTicketItem[]
 }

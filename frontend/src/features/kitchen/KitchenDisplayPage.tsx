@@ -16,6 +16,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useNow } from '@/hooks/useNow'
 import { useHubGroup } from '@/realtime/useRealtime'
 import { AllDayPanel } from './components/AllDayPanel'
+import { DoneSection } from './components/DoneSection'
 import { PassTicket } from './components/PassTicket'
 import { StationTicket } from './components/StationTicket'
 import { useActiveStations, useAdvanceItems, useItemsInFlight, useKitchenTickets, type AdvanceItems } from './hooks'
@@ -23,6 +24,7 @@ import {
   allDay,
   canFireFromPass,
   canMarkReadyOnPass,
+  doneTickets,
   isFinished,
   isHeldOnly,
   nextHeldCourse,
@@ -44,13 +46,12 @@ import {
 } from './station-choice'
 import { useFullScreen } from './useFullScreen'
 
-const UNDO_TOAST_MS = 10_000
-
 const TICKET_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] items-start gap-3'
 
 /**
  * The Kitchen Display: one station's tickets, or a pass for a station type (or, for Managers,
  * every station). Each ticket holds only the items for what's on screen, never the whole order.
+ * Finished tickets stay until the order is closed: at the end of a pass, or in a station's Done section.
  * Made to be read from a couple of metres away on a wall-mounted tablet.
  */
 export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
@@ -93,15 +94,6 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
     writeChoice(mode, next)
   }
 
-  // A ready item leaves the station screen, so taking it back has to be offered here.
-  function offerUndo(ticket: KitchenTicket, itemIds: string[]) {
-    const single = itemIds.length === 1 ? ticket.items.find((i) => i.id === itemIds[0]) : undefined
-    toast(single ? `${single.name} is ready` : `${itemIds.length} items are ready`, {
-      duration: UNDO_TOAST_MS,
-      action: { label: 'Undo', onClick: () => run(ticket, { itemIds, action: 'undo-ready' }) },
-    })
-  }
-
   function run(ticket: KitchenTicket, change: Omit<AdvanceItems, 'orderId'>) {
     const where = ticket.tableNumber !== null ? `table ${ticket.tableNumber}` : `order #${ticket.orderNumber}`
     const single = change.itemIds.length === 1 ? ticket.items.find((i) => i.id === change.itemIds[0]) : undefined
@@ -111,18 +103,16 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
         : single
           ? `Couldn't ${change.action === 'start' ? 'start' : 'mark ready'} ${single.name}`
           : `Couldn't bump ${where}`
-    advance.mutateAsync({ orderId: ticket.orderId, ...change }).then(
-      () => {
-        if (change.action === 'ready' && view?.kind === 'station') offerUndo(ticket, change.itemIds)
-      },
-      (error: unknown) => notifyOrderError(error, failure),
-    )
+    advance.mutateAsync({ orderId: ticket.orderId, ...change }).catch((error: unknown) => notifyOrderError(error, failure))
   }
 
-  const list = useMemo(() => orderForDisplay(tickets.data ?? []), [tickets.data])
+  const screen = view?.kind ?? 'station'
+  const all = useMemo(() => orderForDisplay(tickets.data ?? [], screen), [tickets.data, screen])
+  const done = useMemo(() => (screen === 'station' ? doneTickets(all) : []), [all, screen])
+  const list = useMemo(() => (screen === 'station' ? all.filter((t) => !isFinished(t, screen)) : all), [all, screen])
   const lines = useMemo(() => allDay(list), [list])
-  const onHold = list.filter(isHeldOnly).length
-  const finished = list.filter(isFinished).length
+  const onHold = list.filter((t) => isHeldOnly(t, screen)).length
+  const finished = list.filter((t) => isFinished(t, screen)).length
   const cooking = list.length - onHold - finished
   const withAllDay = view !== null && showsAllDay(view) && list.length > 0
   const choiceCount = options.stations.length + options.overviews.length
@@ -234,6 +224,10 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
         </div>
       ) : (
         ticketList
+      )}
+
+      {tickets.isSuccess && done.length > 0 && (
+        <DoneSection tickets={done} now={now} inFlight={inFlight} onAdvance={(ticket, itemIds, action) => run(ticket, { itemIds, action })} />
       )}
     </div>
   )

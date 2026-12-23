@@ -67,28 +67,21 @@ export interface AdvanceItems {
 
 const ADVANCE_KEY = ['kitchen', 'advance'] as const
 
-/**
- * Applies the change to one cached ticket list. Stations list Held, Pending and InProgress
- * items, so a ready item leaves the station screen (and an emptied ticket with it);
- * the passes keep it, marked Ready. Held items are never touched here.
- */
-function patchTickets(tickets: KitchenTicket[] | undefined, isPass: boolean, { orderId, itemIds, action }: AdvanceItems) {
-  if (!tickets) return tickets
+/** Applies the change to one cached ticket list. Held items are never touched here. */
+function patchTickets(tickets: KitchenTicket[] | undefined, { orderId, itemIds, action }: AdvanceItems) {
   const ids = new Set(itemIds)
-  return tickets.flatMap((ticket) => {
+  return tickets?.map((ticket) => {
     // The order's other rounds are separate tickets and don't change.
-    if (ticket.orderId !== orderId || !ticket.items.some((item) => ids.has(item.id))) return [ticket]
-    const items = ticket.items
-      .map((item) => (ids.has(item.id) ? { ...item, status: STATUS_AFTER[action] } : item))
-      .filter((item) => isPass || item.status !== 'Ready')
-    return items.length > 0 ? [{ ...ticket, isNew: false, items }] : []
+    if (ticket.orderId !== orderId || !ticket.items.some((item) => ids.has(item.id))) return ticket
+    const items = ticket.items.map((item) => (ids.has(item.id) ? { ...item, status: STATUS_AFTER[action] } : item))
+    return { ...ticket, isNew: false, items }
   })
 }
 
 function patchAllTicketCaches(queryClient: QueryClient, change: AdvanceItems) {
   const snapshot = queryClient.getQueriesData<KitchenTicket[]>({ queryKey: [...kitchenKeys.all, 'tickets'] })
   for (const [key, data] of snapshot) {
-    queryClient.setQueryData<KitchenTicket[]>(key, patchTickets(data, key[2] === 'pass', change))
+    queryClient.setQueryData<KitchenTicket[]>(key, patchTickets(data, change))
   }
   return snapshot as [QueryKey, KitchenTicket[] | undefined][]
 }

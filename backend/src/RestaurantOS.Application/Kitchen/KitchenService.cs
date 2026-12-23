@@ -9,12 +9,11 @@ namespace RestaurantOS.Application.Kitchen;
 
 public class KitchenService : IKitchenService
 {
-    private static readonly OrderItemStatus[] StationStatuses =
+    private static readonly OrderItemStatus[] OpenAtStation =
         [OrderItemStatus.Held, OrderItemStatus.Pending, OrderItemStatus.InProgress];
 
-    // The pass keeps a ticket until its order is closed, so finished items stay on it.
-    private static readonly OrderItemStatus[] OverviewStatuses =
-        [.. StationStatuses, OrderItemStatus.Ready, OrderItemStatus.Served, OrderItemStatus.Cancelled];
+    // A station is finished with a ready item, but the pass still has to send it out.
+    private static readonly OrderItemStatus[] OpenOnPass = [.. OpenAtStation, OrderItemStatus.Ready];
 
     private readonly IOrderRepository _orderRepository;
     private readonly ITableRepository _tableRepository;
@@ -47,19 +46,19 @@ public class KitchenService : IKitchenService
                 ?? throw new NotFoundException("Station", id);
 
             EnsureCanView(station.Type);
-            return await BuildTicketsAsync(id, null, StationStatuses, cancellationToken);
+            return await BuildTicketsAsync(id, null, OpenAtStation, cancellationToken);
         }
 
         if (stationType is { } type)
         {
             EnsureCanView(type);
-            return await BuildTicketsAsync(null, type, OverviewStatuses, cancellationToken);
+            return await BuildTicketsAsync(null, type, OpenOnPass, cancellationToken);
         }
 
         if (!_currentUser.IsInRole(UserRole.Manager))
             throw new ForbiddenException("Only managers can view all stations at once.");
 
-        return await BuildTicketsAsync(null, null, OverviewStatuses, cancellationToken);
+        return await BuildTicketsAsync(null, null, OpenOnPass, cancellationToken);
     }
 
     public async Task<KitchenStatsResponse> GetStatsAsync(
@@ -102,10 +101,10 @@ public class KitchenService : IKitchenService
     private async Task<IReadOnlyList<KitchenTicketResponse>> BuildTicketsAsync(
         Guid? stationId,
         PreparationStation? stationType,
-        OrderItemStatus[] statuses,
+        OrderItemStatus[] openStatuses,
         CancellationToken cancellationToken)
     {
-        var orders = await _orderRepository.GetWithKitchenItemsAsync(stationId, stationType, statuses, cancellationToken);
+        var orders = await _orderRepository.GetWithKitchenItemsAsync(stationId, stationType, cancellationToken);
         var tables = await _tableRepository.GetAllAsync(cancellationToken);
         var tableNumbers = tables.ToDictionary(t => t.Id, t => t.TableNumber);
 
@@ -115,8 +114,7 @@ public class KitchenService : IKitchenService
                             (stationId is null || i.StationId == stationId) &&
                             (stationType is null || i.StationType == stationType))
                 .GroupBy(i => i.RoundNumber!.Value)
-                .Where(round => round.Any(i => statuses.Contains(i.Status)))
-                .Select(round => ToTicket(order, round.Key, round.ToList(), statuses, tableNumbers)))
+                .Select(round => ToTicket(order, round.Key, round.ToList(), openStatuses, tableNumbers)))
             .OrderBy(ticket => ticket.FiredAt)
             .ToList();
     }
@@ -124,19 +122,12 @@ public class KitchenService : IKitchenService
     private static KitchenTicketResponse ToTicket(
         Order order,
         int roundNumber,
-        IReadOnlyList<OrderItem> round,
-        OrderItemStatus[] statuses,
+        IReadOnlyList<OrderItem> items,
+        OrderItemStatus[] openStatuses,
         Dictionary<Guid, int> tableNumbers)
     {
-        var items = round
-            .Where(i => statuses.Contains(i.Status))
-            .OrderBy(i => i.Course)
-            .ThenBy(i => i.FiredAt)
-            .ToList();
-
-        // Checked on the whole round: a station's ticket no longer shows the items it has finished.
-        var started = round.Any(i => i.Status is OrderItemStatus.InProgress or OrderItemStatus.Ready or OrderItemStatus.Served);
-        var sentAt = round.Min(i => i.SentAt) ?? order.CreatedAt;
+        var started = items.Any(i => i.Status is OrderItemStatus.InProgress or OrderItemStatus.Ready or OrderItemStatus.Served);
+        var sentAt = items.Min(i => i.SentAt) ?? order.CreatedAt;
         int? tableNumber = order.TableId is { } id && tableNumbers.TryGetValue(id, out var n) ? n : null;
 
         return new KitchenTicketResponse(
@@ -145,9 +136,9 @@ public class KitchenService : IKitchenService
             tableNumber,
             roundNumber,
             sentAt,
-            roundNumber > 1 && !started && round.Any(i => i.IsActive),
-            items.Where(i => i.IsActive).Min(i => i.FiredAt) ?? items.Min(i => i.FiredAt) ?? sentAt,
-            items.Select(i => new KitchenTicketItemResponse(
+            roundNumber > 1 && !started && items.Any(i => i.IsActive),
+            items.Where(i => openStatuses.Contains(i.Status)).Min(i => i.FiredAt) ?? items.Min(i => i.FiredAt) ?? sentAt,
+            items.OrderBy(i => i.Course).ThenBy(i => i.FiredAt).Select(i => new KitchenTicketItemResponse(
                 i.Id,
                 i.MenuItemName,
                 i.Quantity,

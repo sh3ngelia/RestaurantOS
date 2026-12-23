@@ -5,7 +5,7 @@ import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
-import { KITCHEN_STATUS_LABELS, KITCHEN_STATUS_TONES, isDone } from '../rules'
+import { KITCHEN_STATUS_LABELS, KITCHEN_STATUS_TONES, isDone, type ScreenKind } from '../rules'
 
 /** Allergens as large text tags in the warning colour, with a sentence for screen readers. */
 export function KitchenAllergens({ item }: { item: KitchenTicketItem }) {
@@ -29,8 +29,8 @@ export function KitchenAllergens({ item }: { item: KitchenTicketItem }) {
 
 interface KitchenItemProps {
   item: KitchenTicketItem
-  /** Pass screen: show which station makes it, and its status. */
-  showStation?: boolean
+  /** The pass shows which station makes it, and always its status. */
+  screen: ScreenKind
   /** What a tap does ("Start", "Ready"), or undefined for a read-only line. */
   actionLabel?: string
   onAction?: () => void
@@ -41,13 +41,13 @@ interface KitchenItemProps {
 }
 
 /** One line on a ticket. The whole line is the tap target on a wall-mounted touch screen. */
-export function KitchenItem({ item, showStation = false, actionLabel, onAction, onUndo, busy = false }: KitchenItemProps) {
+export function KitchenItem({ item, screen, actionLabel, onAction, onUndo, busy = false }: KitchenItemProps) {
+  const showStation = screen === 'pass'
   const statusLabel = KITCHEN_STATUS_LABELS[item.status]
-  const tone = KITCHEN_STATUS_TONES[item.status] ?? 'neutral'
-  const ready = item.status === 'Ready'
   // Held lines recede: their section heading says why. Allergens stay red regardless.
   const held = item.status === 'Held'
-  const done = isDone(item)
+  const done = isDone(item, screen)
+  const tone = done ? 'muted' : (KITCHEN_STATUS_TONES[item.status] ?? 'neutral')
   const quiet = held || done
 
   const body = (
@@ -77,7 +77,7 @@ export function KitchenItem({ item, showStation = false, actionLabel, onAction, 
         {!done && <KitchenAllergens item={item} />}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1.5">
-        {statusLabel && !held && (showStation || item.status === 'InProgress') && (
+        {statusLabel && !held && (showStation || item.status !== 'Pending') && (
           <StatusChip tone={tone} className="h-6 px-2 text-sm">
             {statusLabel}
           </StatusChip>
@@ -108,7 +108,7 @@ export function KitchenItem({ item, showStation = false, actionLabel, onAction, 
   const lineClass = cn(
     'flex w-full items-start gap-3 px-4 py-3 text-left',
     item.status === 'InProgress' && 'bg-status-active/5',
-    ready && 'bg-status-attention/8',
+    item.status === 'Ready' && !done && 'bg-status-attention/8',
   )
 
   if (!actionLabel || !onAction) return <div className={lineClass}>{body}</div>

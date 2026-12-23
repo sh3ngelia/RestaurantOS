@@ -40,6 +40,7 @@ export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inF
   return (
     <TicketFrame
       ticket={ticket}
+      screen="pass"
       now={now}
       highlight={goes.length > 0}
       badge={
@@ -64,7 +65,7 @@ export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inF
                 <li key={item.id}>
                   <KitchenItem
                     item={item}
-                    showStation
+                    screen="pass"
                     actionLabel={actionable ? 'Ready' : undefined}
                     onAction={actionable ? () => onReady([item.id]) : undefined}
                     onUndo={canMarkReady && item.status === 'Ready' ? () => onUndoReady([item.id]) : undefined}
@@ -76,7 +77,7 @@ export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inF
           </ul>
         </section>
       ))}
-      <HeldItems items={held} showStation />
+      <HeldItems items={held} screen="pass" />
     </TicketFrame>
   )
 }

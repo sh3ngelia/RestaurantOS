@@ -64,15 +64,29 @@ export function nextAction(item: KitchenTicketItem): 'start' | 'ready' | null {
   return null
 }
 
-/** Served and cancelled items need nothing more from the kitchen. */
-export const isDone = (item: KitchenTicketItem) => item.status === 'Served' || item.status === 'Cancelled'
+/** The kind of screen a ticket is on: it decides when an item is finished there. */
+export type ScreenKind = KitchenView['kind']
 
-/** Everything on the ticket was served or cancelled; it stays on the pass, greyed out, until the order is closed. */
-export const isFinished = (ticket: KitchenTicket) => ticket.items.every(isDone)
+/** Served and cancelled items need nothing more. A station is finished with a ready item too; the pass still has to send it out. */
+export const isDone = (item: KitchenTicketItem, screen: ScreenKind) =>
+  item.status === 'Served' || item.status === 'Cancelled' || (screen === 'station' && item.status === 'Ready')
+
+/** Nothing on the ticket is left to do on this screen; it stays, greyed out, until the order is closed. */
+export const isFinished = (ticket: KitchenTicket, screen: ScreenKind) => ticket.items.every((i) => isDone(i, screen))
+
+/** How many items on a ticket were not cancelled, counted like on the order screens. */
+export const itemCount = (ticket: KitchenTicket) => ticket.items.filter((i) => i.status !== 'Cancelled').length
 
 /** The label of a finished ticket. */
-export const finishedLabel = (ticket: KitchenTicket) =>
-  ticket.items.some((i) => i.status === 'Served') ? 'Served' : 'Cancelled'
+export function finishedLabel(ticket: KitchenTicket, screen: ScreenKind) {
+  if (itemCount(ticket) === 0) return 'Cancelled'
+  return screen === 'station' ? 'Done' : 'Served'
+}
+
+/** A station's finished tickets, the latest round first: the one to take back is most likely a recent one. */
+export function doneTickets(tickets: readonly KitchenTicket[]) {
+  return tickets.filter((t) => isFinished(t, 'station')).sort((a, b) => b.sentAt.localeCompare(a.sentAt))
+}
 
 export function groupByCourse(items: KitchenTicketItem[]): { course: Course; items: KitchenTicketItem[] }[] {
   return COURSES.map((course) => ({ course, items: items.filter((i) => i.course === course) })).filter((g) => g.items.length > 0)
@@ -88,17 +102,18 @@ export function splitHeld(ticket: KitchenTicket) {
 }
 
 /** All that is left on the ticket waits for its course: shown muted, after the tickets being cooked. */
-export function isHeldOnly(ticket: KitchenTicket) {
-  const open = ticket.items.filter((i) => !isDone(i))
+export function isHeldOnly(ticket: KitchenTicket, screen: ScreenKind) {
+  const open = ticket.items.filter((i) => !isDone(i, screen))
   return open.length > 0 && open.every(isHeld)
 }
 
 /** An add-on waiting for someone to start it. One with only held items can't be started, so it waits with the others. */
-export const isNewAddOn = (ticket: KitchenTicket) => ticket.isNew && !isHeldOnly(ticket)
+export const isNewAddOn = (ticket: KitchenTicket, screen: ScreenKind) => ticket.isNew && !isHeldOnly(ticket, screen)
 
 /** New add-ons first, then tickets being cooked, on hold and finished; oldest first in each, as the API sends them. */
-export function orderForDisplay(tickets: readonly KitchenTicket[]) {
-  const rank = (ticket: KitchenTicket) => (isNewAddOn(ticket) ? 0 : isFinished(ticket) ? 3 : isHeldOnly(ticket) ? 2 : 1)
+export function orderForDisplay(tickets: readonly KitchenTicket[], screen: ScreenKind) {
+  const rank = (ticket: KitchenTicket) =>
+    isNewAddOn(ticket, screen) ? 0 : isFinished(ticket, screen) ? 3 : isHeldOnly(ticket, screen) ? 2 : 1
   return [...tickets].sort((a, b) => rank(a) - rank(b))
 }
 
@@ -119,7 +134,7 @@ export function nextHeldCourse(tickets: readonly KitchenTicket[], orderId: strin
 
 /** Courses where everything fired and not yet served is Ready: the pass can send them out. Held items don't count. */
 export function readyCourses(ticket: KitchenTicket): Course[] {
-  return groupByCourse(splitHeld(ticket).active.filter((i) => !isDone(i)))
+  return groupByCourse(splitHeld(ticket).active.filter((i) => !isDone(i, 'pass')))
     .filter((group) => group.items.every((i) => i.status === 'Ready'))
     .map((group) => group.course)
 }

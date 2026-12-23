@@ -45,8 +45,7 @@ export interface ChoiceOptions {
 /**
  * What each role may open, mirroring the API's rules (it answers 403 otherwise):
  * - Kitchen: Kitchen-type stations, and the Kitchen pass.
- * - Bar: Bar-type stations, and the overview of them: that is where finished tickets stay until
- *   the order is closed. "Bar pass" with one bar, "All bars" otherwise.
+ * - Bar: Bar-type stations, and the overview of them: "Bar pass" with one bar, "All bars" otherwise.
  * - Manager: every station, the Kitchen pass, the Bar overview and all stations at once.
  * `stations` must be active and in display order.
  */

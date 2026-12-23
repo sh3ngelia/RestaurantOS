@@ -21,10 +21,10 @@ public interface IOrderRepository
         DateTime sinceUtc, 
         CancellationToken cancellationToken = default);
 
+    // Open orders with at least one item sent to the station or type.
     Task<IReadOnlyList<Order>> GetWithKitchenItemsAsync(
      Guid? stationId,
      PreparationStation? stationType,
-     OrderItemStatus[] statuses,
      CancellationToken cancellationToken = default);
 
     Task<int> CountOpenByWaiterAsync(

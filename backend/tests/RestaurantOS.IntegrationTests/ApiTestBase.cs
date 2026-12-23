@@ -115,8 +115,8 @@ public abstract class ApiTestBase
     protected static Task<OrderResponse> OpenOrderAsync(HttpClient waiter, Guid tableId) =>
         PostAsync<OrderResponse>(waiter, "/api/orders", new OpenOrderRequest(tableId, null));
 
-    protected static Task<OrderResponse> AddItemAsync(HttpClient waiter, Guid orderId, Guid menuItemId) =>
-        PostAsync<OrderResponse>(waiter, $"/api/orders/{orderId}/items", new AddOrderItemRequest(menuItemId, 1, Course.Course2, null, null));
+    protected static Task<OrderResponse> AddItemAsync(HttpClient waiter, Guid orderId, Guid menuItemId, Course course = Course.Course2) =>
+        PostAsync<OrderResponse>(waiter, $"/api/orders/{orderId}/items", new AddOrderItemRequest(menuItemId, 1, course, null, null));
 
     protected static async Task<T> PostAsync<T>(HttpClient client, string url, object? body = null)
     {

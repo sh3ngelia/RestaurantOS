@@ -1,13 +1,13 @@
 import type { KitchenTicketItem } from '@/api/kitchen'
 import { courseLabel } from '@/features/orders/rules'
-import { groupByCourse } from '../rules'
+import { groupByCourse, type ScreenKind } from '../rules'
 import { KitchenItem } from './KitchenItem'
 
 /**
  * Items sent but waiting for their course ("Course 2 on hold"), at the bottom of a ticket.
  * Muted and without actions: the API refuses to start them until the course is fired.
  */
-export function HeldItems({ items, showStation = false }: { items: KitchenTicketItem[]; showStation?: boolean }) {
+export function HeldItems({ items, screen }: { items: KitchenTicketItem[]; screen: ScreenKind }) {
   if (items.length === 0) return null
   return (
     <>
@@ -19,7 +19,7 @@ export function HeldItems({ items, showStation = false }: { items: KitchenTicket
             <ul className="divide-y divide-border">
               {courseItems.map((item) => (
                 <li key={item.id}>
-                  <KitchenItem item={item} showStation={showStation} />
+                  <KitchenItem item={item} screen={screen} />
                 </li>
               ))}
             </ul>

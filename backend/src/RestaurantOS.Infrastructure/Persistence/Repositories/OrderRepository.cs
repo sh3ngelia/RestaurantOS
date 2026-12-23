@@ -41,13 +41,12 @@ public class OrderRepository : IOrderRepository
     public async Task<IReadOnlyList<Order>> GetWithKitchenItemsAsync(
         Guid? stationId,
         PreparationStation? stationType,
-        OrderItemStatus[] statuses,
         CancellationToken cancellationToken = default) =>
         await _context.Orders
             .AsNoTracking()
             .Include(o => o.Items)
             .Where(o => o.Status == OrderStatus.Opened &&
-                        o.Items.Any(i => statuses.Contains(i.Status) &&
+                        o.Items.Any(i => i.RoundNumber != null &&
                                          (stationId == null || i.StationId == stationId) &&
                                          (stationType == null || i.StationType == stationType)))
             .ToListAsync(cancellationToken);
