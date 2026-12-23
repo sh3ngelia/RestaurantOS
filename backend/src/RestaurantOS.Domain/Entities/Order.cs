@@ -75,6 +75,9 @@ public class Order : BaseEntity
         if (!menuItem.IsAvailable)
             throw new DomainException($"{menuItem.Name} is not available right now.");
 
+        if (!Enum.IsDefined(course))
+            throw new DomainException("Unknown course");
+
         var item = new OrderItem(Id, menuItem, quantity, course, notes, seatNumber);
         _items.Add(item);
         MarkAsUpdated();

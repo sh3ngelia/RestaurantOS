@@ -243,26 +243,26 @@ public class DemoHistorySeeder
 
             for (var seat = 1; seat <= visit.Guests; seat++)
             {
-                Add(_menu.Mains, Course.Main, seat);
+                Add(_menu.Mains, Course.Course2, seat);
 
                 var drinks = visit.Lunch ? 1 : random.Next(1, 3);
                 for (var i = 0; i < drinks; i++)
-                    Add(random.NextDouble() < (visit.Lunch ? 0.15 : 0.5) ? _menu.Wine : _menu.SoftDrinks, Course.Main, seat);
+                    Add(random.NextDouble() < (visit.Lunch ? 0.15 : 0.5) ? _menu.Wine : _menu.SoftDrinks, Course.Course2, seat);
 
                 if (!visit.Lunch && random.NextDouble() < 0.3)
-                    Add(_menu.Desserts, Course.Dessert, seat);
+                    Add(_menu.Desserts, Course.Course3, seat);
 
                 if (random.NextDouble() < (visit.Lunch ? 0.35 : 0.25))
-                    Add(_menu.Coffee, Course.Dessert, seat);
+                    Add(_menu.Coffee, Course.Course3, seat);
             }
 
             // Starters and sides are shared by the table, so no seat pays for them alone.
             var starters = visit.Lunch ? (random.NextDouble() < 0.2 ? 1 : 0) : random.NextDouble() < 0.6 ? (visit.Guests + 1) / 2 : 0;
             for (var i = 0; i < starters; i++)
-                Add(_menu.Starters, Course.Starter, null);
+                Add(_menu.Starters, Course.Course1, null);
 
             if (random.NextDouble() < (visit.Lunch ? 0.2 : 0.35))
-                Add(_menu.Sides, Course.Main, null);
+                Add(_menu.Sides, Course.Course2, null);
         }
 
         private void ServeFired(Order order, Random random, DateTime firedAt, DateTime servedBy)

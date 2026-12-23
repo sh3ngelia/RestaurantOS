@@ -3,7 +3,7 @@ import type { Allergen, VatRate } from './menu'
 import type { StationType } from './stations'
 import { parseUtc } from '@/lib/dates'
 
-export const COURSES = ['Starter', 'Main', 'Dessert'] as const
+export const COURSES = ['Course1', 'Course2', 'Course3', 'Course4', 'Course5', 'Course6'] as const
 export type Course = (typeof COURSES)[number]
 
 export type OrderStatus = 'Opened' | 'Closed' | 'Cancelled'

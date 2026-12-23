@@ -2,7 +2,7 @@ import { CheckCheck } from 'lucide-react'
 
 import type { KitchenTicket } from '@/api/kitchen'
 import { Button } from '@/components/ui/button'
-import { COURSE_LABELS } from '@/features/orders/rules'
+import { courseLabel } from '@/features/orders/rules'
 import { groupByCourse, nextStatus, splitHeld } from '../rules'
 import { HeldItems } from './HeldItems'
 import { KitchenItem } from './KitchenItem'
@@ -47,8 +47,8 @@ export function StationTicket({ ticket, now, inFlight, onAdvance }: StationTicke
       }
     >
       {groupByCourse(active).map(({ course, items }) => (
-        <section key={course} aria-label={COURSE_LABELS[course].many} className="border-b border-border last:border-b-0">
-          <h3 className="px-4 pt-2.5 text-sm font-semibold text-muted-foreground">{COURSE_LABELS[course].many}</h3>
+        <section key={course} aria-label={courseLabel(course)} className="border-b border-border last:border-b-0">
+          <h3 className="px-4 pt-2.5 text-sm font-semibold text-muted-foreground">{courseLabel(course)}</h3>
           <ul className="divide-y divide-border">
             {items.map((item) => {
               const to = nextStatus(item)

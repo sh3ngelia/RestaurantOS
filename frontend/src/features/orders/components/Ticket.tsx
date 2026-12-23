@@ -16,11 +16,11 @@ import { cn } from '@/lib/utils'
 import { notifyOrderError, useOrderAction, type OrderAction } from '../hooks'
 import type { OrderPermissions } from '../permissions'
 import {
-  COURSE_LABELS,
   canCancelItem,
   canMarkReady,
   canServe,
   canStart,
+  courseLabel,
   draftItems,
   isEditable,
   isOpen,
@@ -88,7 +88,7 @@ export function Ticket({ order, permissions, className }: TicketProps) {
     { key: 'drinks', label: 'Drinks', course: null, lines: order.items.filter((i) => i.stationType === 'Bar') },
     ...COURSES.map((course) => ({
       key: course,
-      label: COURSE_LABELS[course].many,
+      label: courseLabel(course),
       course,
       lines: order.items.filter((i) => i.stationType !== 'Bar' && i.course === course),
     })),
@@ -176,11 +176,11 @@ export function Ticket({ order, permissions, className }: TicketProps) {
                 disabled={busy.has('fireNext')}
                 aria-busy={busy.has('fireNext')}
                 onClick={() =>
-                  tap({ type: 'fireNext' }, `${COURSE_LABELS[nextCourse].many} fired`, "Couldn't fire the next course")
+                  tap({ type: 'fireNext' }, `${courseLabel(nextCourse)} fired`, "Couldn't fire the next course")
                 }
               >
                 {busy.has('fireNext') ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Flame aria-hidden="true" />}
-                Fire {COURSE_LABELS[nextCourse].many.toLowerCase()}
+                Fire {courseLabel(nextCourse).toLowerCase()}
               </Button>
             )}
             <Button

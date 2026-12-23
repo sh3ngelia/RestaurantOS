@@ -5,7 +5,7 @@ import type { Course } from '@/api/orders'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { notifyOrderError, useOrder } from '@/features/orders/hooks'
-import { COURSE_LABELS, lastCourseReady } from '@/features/orders/rules'
+import { courseLabel, lastCourseReady } from '@/features/orders/rules'
 import { useFireNext } from '../hooks'
 import { groupByCourse, nextHeldCourse, readyCourses, splitHeld } from '../rules'
 import { HeldItems } from './HeldItems'
@@ -48,9 +48,9 @@ export function PassTicket({ ticket, now, canMarkReady, canFire, inFlight, onRea
       footer={heldCourse && <FireNext ticket={ticket} course={heldCourse} now={now} canFire={canFire} />}
     >
       {groupByCourse(active).map(({ course, items }) => (
-        <section key={course} aria-label={COURSE_LABELS[course].many} className="border-b border-border last:border-b-0">
+        <section key={course} aria-label={courseLabel(course)} className="border-b border-border last:border-b-0">
           <h3 className="flex items-center justify-between gap-2 px-4 pt-2.5 text-sm font-semibold text-muted-foreground">
-            {COURSE_LABELS[course].many}
+            {courseLabel(course)}
             {ready.has(course) && <span className="text-status-attention">Ready to go</span>}
           </h3>
           <ul className="divide-y divide-border">
@@ -77,20 +77,20 @@ export function PassTicket({ ticket, now, canMarkReady, canFire, inFlight, onRea
 }
 
 /**
- * "Fire mains", with the chef's timing cue: when the course before it was last marked ready.
+ * "Fire course 2", with the chef's timing cue: when the course before it was last marked ready.
  * Ticket items carry no readyAt, so the cue comes from the order itself (GET /api/orders/{id}),
  * which OrderChanged keeps fresh like every other order query.
  */
 function FireNext({ ticket, course, now, canFire }: { ticket: KitchenTicket; course: Course; now: Date; canFire: boolean }) {
   const order = useOrder(ticket.orderId).data
   const fire = useFireNext()
-  const courseName = COURSE_LABELS[course].many.toLowerCase()
+  const courseName = courseLabel(course).toLowerCase()
   const where = ticket.tableNumber !== null ? `table ${ticket.tableNumber}` : `order #${ticket.orderNumber}`
 
   const previous = order ? lastCourseReady(order) : null
   let cue: string | null = null
   if (previous) {
-    const name = COURSE_LABELS[previous.course].many
+    const name = courseLabel(previous.course)
     if (previous.readyAt) {
       const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(previous.readyAt)) / 60_000))
       cue = `${name} ready ${minutes === 0 ? 'just now' : `${minutes} min ago`}`

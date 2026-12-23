@@ -1,4 +1,5 @@
 import type { Allergen, MenuCategory, MenuCategoryInput, MenuItem, MenuItemInput, VatRate } from '@/api/menu'
+import type { Course } from '@/api/orders'
 import { parsePrice, priceInputValue } from '@/lib/format'
 
 /*
@@ -97,13 +98,14 @@ export function toItemInput(values: ItemFormValues, allergens: readonly Allergen
 
 // ── Categories ───────────────────────────────────────────────────────────────
 
-export const CATEGORY_FIELDS = ['name', 'description', 'displayOrder', 'vatRate'] as const
+export const CATEGORY_FIELDS = ['name', 'description', 'displayOrder', 'defaultCourse', 'vatRate'] as const
 export type CategoryField = (typeof CATEGORY_FIELDS)[number]
 
 export interface CategoryFormValues {
   name: string
   description: string
   displayOrder: string
+  defaultCourse: Course
   vatRate: VatRate
 }
 
@@ -112,6 +114,7 @@ export function categoryFormValues(category: MenuCategory | null, nextDisplayOrd
     name: category?.name ?? '',
     description: category?.description ?? '',
     displayOrder: String(category?.displayOrder ?? nextDisplayOrder),
+    defaultCourse: category?.defaultCourse ?? 'Course1',
     vatRate: category?.vatRate ?? 'Reduced',
   }
 }
@@ -138,6 +141,7 @@ export function toCategoryInput(values: CategoryFormValues): MenuCategoryInput {
     name: values.name.trim(),
     description: values.description.trim() || null,
     displayOrder: Number(values.displayOrder.trim()),
+    defaultCourse: values.defaultCourse,
     vatRate: values.vatRate,
   }
 }

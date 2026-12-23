@@ -45,7 +45,12 @@ public class MenuCategoryService : IMenuCategoryService
         if (await _categoryRepository.ExistsByNameAsync(request.Name, cancellationToken: cancellationToken))
             throw new ConflictException($"Category '{request.Name.Trim()}' already exists.");
 
-        var category = new MenuCategory(request.Name.Trim(), request.Description, request.DisplayOrder, request.VatRate);
+        var category = new MenuCategory(
+            request.Name.Trim(),
+            request.Description,
+            request.DisplayOrder,
+            request.VatRate,
+            request.DefaultCourse);
         _categoryRepository.Add(category);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -67,7 +72,7 @@ public class MenuCategoryService : IMenuCategoryService
         if (await _categoryRepository.ExistsByNameAsync(request.Name, id, cancellationToken))
             throw new ConflictException($"Category '{request.Name.Trim()}' already exists.");
 
-        category.Update(request.Name.Trim(), request.Description, request.DisplayOrder, request.VatRate);
+        category.Update(request.Name.Trim(), request.Description, request.DisplayOrder, request.VatRate, request.DefaultCourse);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.MenuChangedAsync(cancellationToken);

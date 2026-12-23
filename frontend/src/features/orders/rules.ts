@@ -42,11 +42,8 @@ export const SUMMARY_TONES: Record<keyof OrderSummary, StatusTone> = {
   served: 'muted',
 }
 
-export const COURSE_LABELS: Record<Course, { one: string; many: string }> = {
-  Starter: { one: 'Starter', many: 'Starters' },
-  Main: { one: 'Main', many: 'Mains' },
-  Dessert: { one: 'Dessert', many: 'Desserts' },
-}
+/** "Course2" → "Course 2" */
+export const courseLabel = (course: Course) => course.replace('Course', 'Course ')
 
 const SENT: readonly OrderItemStatus[] = ['Held', 'Pending', 'InProgress', 'Ready', 'Served']
 
@@ -87,7 +84,7 @@ function previousCourse(items: readonly OrderItem[], course: Course): Course | n
 }
 
 /**
- * The next held course and when the course before it was fired: the waiter's "Mains held · 18 min".
+ * The next held course and when the course before it was fired: the waiter's "Course 2 held · 18 min".
  * `previousFiredAt` is null when nothing earlier has been fired.
  */
 export function heldCourseInfo(order: Order): { course: Course; previousFiredAt: string | null } | null {
@@ -170,7 +167,7 @@ export function summarizeOrder(order: Order): OrderSummary {
 }
 
 /**
- * "2 ready · 3 unsent · 1 preparing · Mains held · 18 min": what needs the waiter first, then
+ * "2 ready · 3 unsent · 1 preparing · Course 2 held · 18 min": what needs the waiter first, then
  * progress. The held part names the next held course and, given `now`, the minutes since the
  * course before it was fired. Empty parts are skipped.
  */
@@ -184,18 +181,11 @@ export function summaryParts(order: Order, now?: Date): { key: keyof OrderSummar
   const held = heldCourseInfo(order)
   if (held) {
     const minutes = now && held.previousFiredAt ? Math.max(0, Math.floor((now.getTime() - Date.parse(held.previousFiredAt)) / 60_000)) : null
-    parts.push({ key: 'held', text: `${COURSE_LABELS[held.course].many} held${minutes !== null ? ` · ${minutes} min` : ''}` })
+    parts.push({ key: 'held', text: `${courseLabel(held.course)} held${minutes !== null ? ` · ${minutes} min` : ''}` })
   }
   return parts
 }
 
 export function hasSentAnything(order: Order) {
   return order.items.some((i) => SENT.includes(i.status))
-}
-
-/** Default course for a menu item from its category name: "Starter(s)", "Dessert(s)", else Main. */
-export function defaultCourseFor(categoryName: string): Course {
-  if (/starter/i.test(categoryName)) return 'Starter'
-  if (/dessert/i.test(categoryName)) return 'Dessert'
-  return 'Main'
 }

@@ -12,7 +12,8 @@ public static class MenuMappings
             category.Description,
             category.DisplayOrder,
             category.IsActive,
-            category.VatRate);
+            category.VatRate,
+            category.DefaultCourse);
 
     public static MenuItemResponse ToResponse(this MenuItem item) =>
         new(
@@ -22,6 +23,7 @@ public static class MenuMappings
             item.Price,
             item.CategoryId,
             item.Category?.Name ?? string.Empty,
+            item.Category?.DefaultCourse ?? Course.Course1,
             item.StationId,
             item.Station?.Name ?? string.Empty,
             item.Station?.Type ?? PreparationStation.Kitchen,

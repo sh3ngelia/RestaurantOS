@@ -26,6 +26,9 @@ public class MenuCategoryConfiguration : IEntityTypeConfiguration<MenuCategory>
         builder.Property(mc => mc.VatRate)
             .IsRequired();
 
+        builder.Property(mc => mc.DefaultCourse)
+            .IsRequired();
+
         builder.HasQueryFilter(mc => !mc.IsDeleted);
     }
 }

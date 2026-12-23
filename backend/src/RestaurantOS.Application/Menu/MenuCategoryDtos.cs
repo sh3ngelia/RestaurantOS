@@ -8,7 +8,14 @@ public record MenuCategoryResponse(
     string? Description,
     int DisplayOrder,
     bool IsActive,
-    VatRate VatRate);
+    VatRate VatRate,
+    Course DefaultCourse);
 
-public record CreateMenuCategoryRequest(string Name, string? Description, int DisplayOrder, VatRate VatRate = VatRate.Reduced);
-public record UpdateMenuCategoryRequest(string Name, string? Description, int DisplayOrder, VatRate VatRate);
+public record CreateMenuCategoryRequest(
+    string Name,
+    string? Description,
+    int DisplayOrder,
+    VatRate VatRate = VatRate.Reduced,
+    Course DefaultCourse = Course.Course1);
+
+public record UpdateMenuCategoryRequest(string Name, string? Description, int DisplayOrder, VatRate VatRate, Course DefaultCourse);

@@ -54,11 +54,11 @@ public class DemoDataSeeder
         _context.Stations.AddRange(cold, hot, grill, fry, pastry, bar);
 
         // --- კატეგორიები ---
-        var starters = new MenuCategory("Starters", "Cold and warm starters", 1, VatRate.Reduced);
-        var mains = new MenuCategory("Mains", "Main courses", 2, VatRate.Reduced);
-        var sides = new MenuCategory("Sides", null, 3, VatRate.Reduced);
-        var desserts = new MenuCategory("Desserts", null, 4, VatRate.Reduced);
-        var drinks = new MenuCategory("Drinks", "Wine and soft drinks", 5, VatRate.Standard);
+        var starters = new MenuCategory("Starters", "Cold and warm starters", 1, VatRate.Reduced, Course.Course1);
+        var mains = new MenuCategory("Mains", "Main courses", 2, VatRate.Reduced, Course.Course2);
+        var sides = new MenuCategory("Sides", null, 3, VatRate.Reduced, Course.Course2);
+        var desserts = new MenuCategory("Desserts", null, 4, VatRate.Reduced, Course.Course3);
+        var drinks = new MenuCategory("Drinks", "Wine and soft drinks", 5, VatRate.Standard, Course.Course1);
         _context.MenuCategories.AddRange(starters, mains, sides, desserts, drinks);
 
         // --- კერძები ---

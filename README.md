@@ -37,7 +37,7 @@ Every role has its own dashboard and only the modules it needs. Permissions are 
 
 - **Reservations:** day view, double-booking protection (a booking blocks its table for two hours), capacity checks, confirm / seat / reschedule / cancel, and no-show (only once the booking time has passed).
 - **Tables:** live floor plan. A table turns *Reserved* automatically 45 minutes before a booking and is held for up to 20 minutes for late guests. Hosts can also hold a table manually.
-- **Orders:** an order is an open tab sent in rounds. Items belong to courses (starter, main, dessert); later courses wait until they are fired ("Fire mains"), while drinks go to the bar straight away. Waiters can seat walk-ins simply by starting an order.
+- **Orders:** an order is an open tab sent in rounds. Items belong to numbered courses, 1 to 6, and each menu category has its default course. Later courses wait until they are fired ("Fire course 2"), while drinks go to the bar straight away. Waiters can seat walk-ins simply by starting an order.
 - **Paying:** the waiter takes the payment at the table, splits the bill if the guests want, prints the receipt and closes the order once everything is served and paid.
 - **Kitchen and bar displays:** each station sees only its own tickets, with timers, allergens, upcoming held courses and an *All day* count per dish. The kitchen pass sees every kitchen item and can fire the next course. When food is ready, the waiter gets a notification instantly.
 - **Menu:** categories, dishes, prices, the 14 EU allergens (LMIV) and configurable stations (Grill, Cold, Pastry, Bar, ...). Kitchen and bar can mark items on their own side as sold out.

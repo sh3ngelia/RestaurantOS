@@ -20,7 +20,7 @@ import { formatPrice } from '@/lib/format'
 import { fieldDescribedBy, focusById } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 import { useAddItem } from '../hooks'
-import { COURSE_LABELS, defaultCourseFor } from '../rules'
+import { courseLabel } from '../rules'
 
 /** Mirrors AddOrderItemRequestValidator. */
 const LIMITS = { quantityMax: 50, notes: 500 } as const
@@ -69,7 +69,7 @@ function AddItemForm({ order, item, onDone }: { order: Order; item: MenuItem; on
   const firesImmediately = useStations().data?.find((s) => s.id === item.stationId)?.firesImmediately ?? false
 
   const form = useFormState<Field, Values>({
-    initialValues: { quantity: '1', course: defaultCourseFor(item.categoryName), seatNumber: '', notes: '' },
+    initialValues: { quantity: '1', course: item.defaultCourse, seatNumber: '', notes: '' },
     fields: FIELDS,
     validate,
   })
@@ -160,7 +160,7 @@ function AddItemForm({ order, item, onDone }: { order: Order; item: MenuItem; on
           >
             {COURSES.map((course) => (
               <RadioGroup.Item key={course} value={course} className={segmentClass(false, 'h-9')}>
-                {COURSE_LABELS[course].one}
+                {courseLabel(course)}
               </RadioGroup.Item>
             ))}
           </RadioGroup.Root>

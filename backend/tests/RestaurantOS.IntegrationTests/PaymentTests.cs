@@ -99,7 +99,7 @@ public class PaymentTests : ApiTestBase
 
         HttpResponseMessage[] attempts =
         [
-            await waiter.PostAsJsonAsync($"/api/orders/{order.Id}/items", new AddOrderItemRequest(dish.Id, 1, Course.Main, null, null), Json),
+            await waiter.PostAsJsonAsync($"/api/orders/{order.Id}/items", new AddOrderItemRequest(dish.Id, 1, Course.Course2, null, null), Json),
             await waiter.PatchAsJsonAsync($"/api/orders/{order.Id}/items/{itemId}", new UpdateOrderItemQuantityRequest(3), Json),
             await waiter.DeleteAsync($"/api/orders/{order.Id}/items/{itemId}"),
             await waiter.PostAsync($"/api/orders/{order.Id}/items/{itemId}/cancel", null),
