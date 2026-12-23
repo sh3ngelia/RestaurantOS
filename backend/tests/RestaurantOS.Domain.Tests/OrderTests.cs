@@ -18,7 +18,7 @@ public class OrderTests
         ["undo served"] = o => o.UndoItemServed(o.Items.First().Id),
         ["take a payment"] = o => o.AddPayment(1m, PaymentMethod.Cash, 0m, WaiterId, Now),
         ["pay by items"] = o => o.AddPayment([o.Items.First().Id], PaymentMethod.Card, 0m, WaiterId, Now),
-        ["void it"] = o => o.Void("Guests left"),
+        ["void it"] = o => o.Void("Guests left", 4, StaffNames),
         ["delete it"] = o => o.SoftDelete(),
         ["restore it"] = o => o.Restore(),
         ["delete an item"] = o => o.Items.First().SoftDelete(),
@@ -289,11 +289,32 @@ public class OrderTests
         order.MarkItemServed(served.Id);
         order.MarkItemReady(ready.Id, Now);
 
-        order.Void("Guests left");
+        order.Void("Guests left", 4, StaffNames);
 
         Assert.Equal(OrderItemStatus.Served, served.Status);
         Assert.Equal(OrderItemStatus.Cancelled, ready.Status);
         Assert.Equal(OrderStatus.Cancelled, order.Status);
+    }
+
+    [Fact]
+    public void Cancel_OpenOrder_KeepsTableAndWaiter()
+    {
+        var order = OrderWith(30m);
+
+        order.Cancel(4, StaffNames);
+
+        Assert.Equal((4, "Lukas Weber"), (order.ClosedTableNumber, order.ClosedWaiterName));
+    }
+
+    [Fact]
+    public void Void_OpenOrder_KeepsTableAndWaiter()
+    {
+        var order = OrderWith(30m);
+        order.SendRound([], Now);
+
+        order.Void("Guests left", 4, StaffNames);
+
+        Assert.Equal((4, "Lukas Weber"), (order.ClosedTableNumber, order.ClosedWaiterName));
     }
 
     [Theory]

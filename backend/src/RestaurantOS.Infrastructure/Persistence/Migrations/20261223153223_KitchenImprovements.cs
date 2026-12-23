@@ -124,6 +124,15 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     "SentAt" = COALESCE((SELECT MIN(f."FiredAt") FROM "OrderItems" f WHERE f."OrderId" = i."OrderId"), i."CreatedAt")
                 WHERE i."Status" <> 6;
                 """);
+
+            // Cancelled and voided orders keep the table and waiter they show today. Status 7 is Cancelled.
+            migrationBuilder.Sql("""
+                UPDATE "Orders" o SET "ClosedTableNumber" = t."TableNumber"
+                FROM "Tables" t WHERE o."TableId" = t."Id" AND o."Status" = 7;
+
+                UPDATE "Orders" o SET "ClosedWaiterName" = u."FirstName" || ' ' || u."LastName"
+                FROM "Users" u WHERE o."WaiterId" = u."Id" AND o."Status" = 7;
+                """);
         }
 
         /// <inheritdoc />

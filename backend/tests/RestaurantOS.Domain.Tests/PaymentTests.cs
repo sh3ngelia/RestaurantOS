@@ -172,7 +172,7 @@ public class PaymentTests
         var order = OrderWith(30m);
         order.AddPayment(10m, PaymentMethod.Cash, 0m, WaiterId, Now);
 
-        Assert.Throws<DomainException>(() => order.Cancel());
+        Assert.Throws<DomainException>(() => order.Cancel(4, StaffNames));
     }
 
     [Fact]
@@ -182,6 +182,6 @@ public class PaymentTests
         order.SendRound([], Now);
         order.AddPayment(10m, PaymentMethod.Cash, 0m, WaiterId, Now);
 
-        Assert.Throws<DomainException>(() => order.Void("Guests left"));
+        Assert.Throws<DomainException>(() => order.Void("Guests left", 4, StaffNames));
     }
 }

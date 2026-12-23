@@ -16,6 +16,7 @@ public class ReportTests : ApiTestBase
     private static readonly DateTimeOffset ReportDay = new(2031, 3, 12, 19, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset ChecksDay = new(2031, 3, 13, 19, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset RenamedDay = new(2031, 3, 14, 19, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset CancelledDay = new(2031, 3, 15, 19, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset SavedTipsDay = new(2031, 3, 17, 19, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset EditedTipsDay = new(2031, 3, 18, 19, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset WrongTipsDay = new(2031, 3, 19, 19, 0, 0, TimeSpan.Zero);
@@ -99,6 +100,28 @@ public class ReportTests : ApiTestBase
 
         var check = Assert.Single(report!.Checks);
         Assert.Equal((order.TableNumber, "Nino Beridze"), (check.TableNumber, check.WaiterName));
+    }
+
+    [Theory]
+    [InlineData("cancel", CheckStatus.Cancelled)]
+    [InlineData("void", CheckStatus.Voided)]
+    public async Task Daily_WaiterRenamedAndTableRenumberedAfterCancelOrVoid_CheckShowsSavedValues(string action, CheckStatus status)
+    {
+        var admin = await LoginAsync(Manager);
+        var email = $"waiter-{Guid.NewGuid():N}@test.local";
+        var member = await PostAsync<StaffResponse>(admin, "/api/staff", new CreateStaffRequest("Nino", "Beridze", email, "fake-waiter-1", UserRole.Waiter));
+        var table = await CreateTableAsync();
+        var order = await OpenOrderAsync(await LoginAsync(email, "fake-waiter-1"), table.Id);
+        await AddItemAsync(admin, order.Id, (await CreateDishAsync("Chikhirtma")).Id);
+        var manager = await LoginAsync(Factory.WithClock(new FakeTimeProvider(CancelledDay)), Manager);
+        await PostAsync<OrderResponse>(manager, $"/api/orders/{order.Id}/{action}", action == "void" ? new VoidOrderRequest("Guests left") : null);
+        (await admin.PutAsJsonAsync($"/api/staff/{member.Id}", new UpdateStaffProfileRequest("Nina", "Lomidze", email), Json)).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/tables/{table.Id}", new UpdateTableRequest(Factory.NextTableNumber(), 4), Json)).EnsureSuccessStatusCode();
+
+        var report = await admin.GetFromJsonAsync<DailyReportResponse>("/api/reports/daily?date=2031-03-15", Json);
+
+        var check = report!.Checks.Single(c => c.OrderId == order.Id);
+        Assert.Equal((status, table.TableNumber, "Nino Beridze"), (check.Status, check.TableNumber, check.WaiterName));
     }
 
     [Fact]

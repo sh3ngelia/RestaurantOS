@@ -20,8 +20,9 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 
-        services.AddDbContext<RestaurantDbContext>(options =>
-            options.UseNpgsql(connectionString));
+        services.AddSingleton<TimestampInterceptor>();
+        services.AddDbContext<RestaurantDbContext>((sp, options) =>
+            options.UseNpgsql(connectionString).AddInterceptors(sp.GetRequiredService<TimestampInterceptor>()));
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
 

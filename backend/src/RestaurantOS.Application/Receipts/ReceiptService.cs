@@ -34,7 +34,7 @@ public class ReceiptService : IReceiptService
         var order = await _orderRepository.GetByIdAsync(orderId, cancellationToken)
             ?? throw new NotFoundException("Order", orderId);
 
-        // A closed order prints what was saved when it closed; an open one shows the current table and names.
+        // An order that has ended prints what was saved at that moment; an open one shows the current table and names.
         var tableNumber = order.ClosedTableNumber
             ?? (order.TableId is { } tableId ? (await _tableRepository.GetByIdAsync(tableId, cancellationToken))?.TableNumber : null);
         var staff = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id, u => u.FullName);

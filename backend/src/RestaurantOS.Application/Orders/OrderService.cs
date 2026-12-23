@@ -188,22 +188,16 @@ public class OrderService : IOrderService
         ChangeAsync(orderId, o => o.CancelItem(itemId), cancellationToken);
 
 
-    public async Task<OrderResponse> CloseAsync(Guid orderId, CancellationToken cancellationToken = default)
-    {
-        var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
-        var table = order.TableId is { } tableId ? await _tableRepository.GetByIdAsync(tableId, cancellationToken) : null;
-        var staffNames = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id, u => u.FullName);
-
-        return await ApplyAsync(order, o => o.Close(table?.TableNumber, staffNames), cancellationToken);
-    }
+    public Task<OrderResponse> CloseAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+        EndAsync(orderId, (o, tableNumber, staffNames) => o.Close(tableNumber, staffNames), cancellationToken);
 
     public Task<OrderResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, o => o.Cancel(), cancellationToken);
+        EndAsync(orderId, (o, tableNumber, staffNames) => o.Cancel(tableNumber, staffNames), cancellationToken);
 
     public async Task<OrderResponse> VoidAsync(Guid orderId, VoidOrderRequest request, CancellationToken cancellationToken = default)
     {
         await _voidValidator.ValidateAndThrowAsync(request, cancellationToken);
-        return await ChangeAsync(orderId, o => o.Void(request.Reason), cancellationToken);
+        return await EndAsync(orderId, (o, tableNumber, staffNames) => o.Void(request.Reason, tableNumber, staffNames), cancellationToken);
     }
 
     public async Task<OrderResponse> PayAsync(Guid orderId, TakePaymentRequest request, CancellationToken cancellationToken = default)
@@ -221,6 +215,18 @@ public class OrderService : IOrderService
             else
                 o.AddPayment(request.Amount!.Value, request.Method, request.Tip, receivedBy, now, request.AmountTendered);
         }, cancellationToken);
+    }
+
+    private async Task<OrderResponse> EndAsync(
+        Guid orderId,
+        Action<Order, int?, IReadOnlyDictionary<Guid, string>> end,
+        CancellationToken cancellationToken)
+    {
+        var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
+        var table = order.TableId is { } tableId ? await _tableRepository.GetByIdAsync(tableId, cancellationToken) : null;
+        var staffNames = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id, u => u.FullName);
+
+        return await ApplyAsync(order, o => end(o, table?.TableNumber, staffNames), cancellationToken);
     }
 
     private async Task<OrderResponse> ChangeAsync(Guid orderId, Action<Order> change, CancellationToken cancellationToken)

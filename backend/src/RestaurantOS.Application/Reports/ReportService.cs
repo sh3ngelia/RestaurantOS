@@ -200,7 +200,7 @@ public class ReportService : IReportService
         Dictionary<Guid, User> users,
         Dictionary<Guid, int> tableNumbers)
     {
-        // A closed order shows the table and waiter saved when it closed, as its receipt does.
+        // The table and waiter saved when the order ended, as on its receipt.
         ReportCheck Check(Order order, DateTime closedAtUtc, decimal total, CheckStatus status) => new(
             order.Id,
             order.OrderNumber,

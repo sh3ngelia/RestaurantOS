@@ -121,7 +121,7 @@ public class DemoHistorySeeder
             Stamp(line, savedAt, null);
     }
 
-    // BaseEntity stamps the real clock. Order numbers and the report read these, so history needs its own times.
+    // Order numbers and the report read these. TimestampInterceptor leaves entities alone that bring their own times.
     private void Stamp(BaseEntity entity, DateTime createdAt, DateTime? updatedAt)
     {
         var entry = _context.Entry((object)entity);
@@ -246,11 +246,12 @@ public class DemoHistorySeeder
             // Split bills take a minute per payment, so the last one still lands before the guests leave.
             var payAt = visit.EndedAt.AddMinutes(-random.Next(8, 13));
             order.SendRound([], sentAt);
+            var staffNames = new Dictionary<Guid, string> { [visit.Waiter.Id] = visit.Waiter.FullName };
 
             if (random.NextDouble() < 0.025)
             {
                 var voidedAt = sentAt.AddMinutes(random.Next(5, 20));
-                order.Void(VoidReasons[random.Next(VoidReasons.Length)]);
+                order.Void(VoidReasons[random.Next(VoidReasons.Length)], visit.Table.TableNumber, staffNames);
                 return new DemoOrder(order, visit.OpenedAt, voidedAt);
             }
 
@@ -285,7 +286,7 @@ public class DemoHistorySeeder
             }
 
             Pay(order, random, visit, payAt);
-            order.Close(visit.Table.TableNumber, new Dictionary<Guid, string> { [visit.Waiter.Id] = visit.Waiter.FullName });
+            order.Close(visit.Table.TableNumber, staffNames);
             return new DemoOrder(order, visit.OpenedAt, visit.EndedAt);
         }
 

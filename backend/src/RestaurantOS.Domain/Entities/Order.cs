@@ -17,7 +17,8 @@ public class Order : BaseEntity
     public string? Notes { get; private set; }
     public string? VoidReason { get; private set; }
 
-    // Kept as they were at closing, so renaming staff or renumbering a table later can't change a reprinted receipt.
+    // Kept as they were when the order was closed, cancelled or voided, so renaming staff or renumbering
+    // a table later can't change a reprinted receipt or the checks list.
     public int? ClosedTableNumber { get; private set; }
     public string? ClosedWaiterName { get; private set; }
 
@@ -231,8 +232,7 @@ public class Order : BaseEntity
         if (Balance > 0)
             throw new DomainException($"{Money(Balance)} is still open on this bill. Take the payment before closing the order.");
 
-        ClosedTableNumber = tableNumber;
-        ClosedWaiterName = WaiterId is { } waiterId ? staffNames.GetValueOrDefault(waiterId) : null;
+        KeepTableAndWaiter(tableNumber, staffNames);
         foreach (var payment in _payments)
             payment.KeepReceiverName(staffNames.GetValueOrDefault(payment.ReceivedByUserId));
 
@@ -240,7 +240,7 @@ public class Order : BaseEntity
         MarkAsUpdated();
     }
 
-    public void Cancel()
+    public void Cancel(int? tableNumber, IReadOnlyDictionary<Guid, string> staffNames)
     {
         EnsureOpen();
         EnsureNoPayments("cancelled");
@@ -248,12 +248,13 @@ public class Order : BaseEntity
         if (_items.Any(i => i.Status is not (OrderItemStatus.Draft or OrderItemStatus.Cancelled)))
             throw new DomainException("Items have already been sent. Cancel them individually instead.");
 
+        KeepTableAndWaiter(tableNumber, staffNames);
         Status = OrderStatus.Cancelled;
         MarkAsUpdated();
     }
 
     // Manager only: the guests left after items were sent, or the order was opened by mistake.
-    public void Void(string reason)
+    public void Void(string reason, int? tableNumber, IReadOnlyDictionary<Guid, string> staffNames)
     {
         EnsureOpen();
         EnsureNoPayments("voided");
@@ -264,12 +265,19 @@ public class Order : BaseEntity
         foreach (var item in _items)
             item.Void();
 
+        KeepTableAndWaiter(tableNumber, staffNames);
         VoidReason = reason.Trim();
         Status = OrderStatus.Cancelled;
         MarkAsUpdated();
     }
 
     // A settled or cancelled order is what its receipt shows, so it stays exactly as it is.
+    private void KeepTableAndWaiter(int? tableNumber, IReadOnlyDictionary<Guid, string> staffNames)
+    {
+        ClosedTableNumber = tableNumber;
+        ClosedWaiterName = WaiterId is { } waiterId ? staffNames.GetValueOrDefault(waiterId) : null;
+    }
+
     public override void SoftDelete()
     {
         EnsureOpen();
