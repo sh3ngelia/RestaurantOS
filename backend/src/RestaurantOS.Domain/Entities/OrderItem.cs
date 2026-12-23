@@ -134,12 +134,33 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
+    // Kitchens that work from printed tickets never mark items ready. ReadyAt stays empty then, which keeps
+    // the item out of the ticket times.
     internal void MarkAsServed()
     {
-        if (Status != OrderItemStatus.Ready)
-            throw new DomainException("Only ready items can be served.");
+        if (Status is not (OrderItemStatus.Pending or OrderItemStatus.InProgress or OrderItemStatus.Ready))
+            throw new DomainException("Only items that were fired to the kitchen or bar can be served.");
 
         Status = OrderItemStatus.Served;
+        MarkAsUpdated();
+    }
+
+    internal void UndoReady()
+    {
+        if (Status != OrderItemStatus.Ready)
+            throw new DomainException("Only ready items can be set back to in progress.");
+
+        Status = OrderItemStatus.InProgress;
+        ReadyAt = null;
+        MarkAsUpdated();
+    }
+
+    internal void UndoServed()
+    {
+        if (Status != OrderItemStatus.Served)
+            throw new DomainException("Only served items can be set back to ready.");
+
+        Status = OrderItemStatus.Ready;
         MarkAsUpdated();
     }
 

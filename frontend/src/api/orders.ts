@@ -136,7 +136,7 @@ export interface AddItemInput {
 }
 
 /** Item-level actions exposed as POST /api/orders/{id}/items/{itemId}/{action}. */
-export type ItemAction = 'serve' | 'cancel' | 'start' | 'ready'
+export type ItemAction = 'serve' | 'undo-serve' | 'cancel' | 'start' | 'ready' | 'undo-ready'
 
 const BASE = '/api/orders'
 

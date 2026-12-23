@@ -28,6 +28,10 @@ public class SignalRKitchenNotifier : IKitchenNotifier
         _hub.Clients.Group(KitchenHub.FloorGroup)
             .SendAsync("ItemReady", new { orderId, tableNumber, itemName }, cancellationToken);
 
+    public Task ItemReadyUndoneAsync(Guid orderId, int? tableNumber, string itemName, CancellationToken cancellationToken = default) =>
+        _hub.Clients.Group(KitchenHub.FloorGroup)
+            .SendAsync("ItemReadyUndone", new { orderId, tableNumber, itemName }, cancellationToken);
+
     // Waiters, hosts and managers (the floor group) see tables and reservations.
     public Task FloorChangedAsync(CancellationToken cancellationToken = default) =>
         _hub.Clients.Group(KitchenHub.FloorGroup).SendAsync("FloorChanged", cancellationToken);

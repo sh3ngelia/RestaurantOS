@@ -7,6 +7,8 @@ public interface IKitchenNotifier
 
     Task ItemReadyAsync(Guid orderId, int? tableNumber, string itemName, CancellationToken cancellationToken = default);
 
+    Task ItemReadyUndoneAsync(Guid orderId, int? tableNumber, string itemName, CancellationToken cancellationToken = default);
+
     // A table was seated, held, cleared or edited, or a reservation changed.
     Task FloorChangedAsync(CancellationToken cancellationToken = default);
 

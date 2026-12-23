@@ -12,8 +12,9 @@ public class KitchenService : IKitchenService
     private static readonly OrderItemStatus[] StationStatuses =
         [OrderItemStatus.Held, OrderItemStatus.Pending, OrderItemStatus.InProgress];
 
+    // The pass keeps a ticket until its order is closed, so finished items stay on it.
     private static readonly OrderItemStatus[] OverviewStatuses =
-        [OrderItemStatus.Held, OrderItemStatus.Pending, OrderItemStatus.InProgress, OrderItemStatus.Ready];
+        [.. StationStatuses, OrderItemStatus.Ready, OrderItemStatus.Served, OrderItemStatus.Cancelled];
 
     private readonly IOrderRepository _orderRepository;
     private readonly ITableRepository _tableRepository;
@@ -144,8 +145,8 @@ public class KitchenService : IKitchenService
             tableNumber,
             roundNumber,
             sentAt,
-            roundNumber > 1 && !started,
-            items.Min(i => i.FiredAt) ?? sentAt,
+            roundNumber > 1 && !started && round.Any(i => i.IsActive),
+            items.Where(i => i.IsActive).Min(i => i.FiredAt) ?? items.Min(i => i.FiredAt) ?? sentAt,
             items.Select(i => new KitchenTicketItemResponse(
                 i.Id,
                 i.MenuItemName,

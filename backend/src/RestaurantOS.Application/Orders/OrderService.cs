@@ -170,6 +170,20 @@ public class OrderService : IOrderService
     public Task<OrderResponse> MarkItemServedAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.MarkItemServed(itemId), cancellationToken);
 
+    public async Task<OrderResponse> UndoItemReadyAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
+        var response = await ApplyAsync(order, o => o.UndoItemReady(itemId), cancellationToken);
+        var item = order.Items.First(i => i.Id == itemId);
+
+        await _kitchenNotifier.ItemReadyUndoneAsync(order.Id, response.TableNumber, item.MenuItemName, cancellationToken);
+
+        return response;
+    }
+
+    public Task<OrderResponse> UndoItemServedAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>
+        ChangeAsync(orderId, o => o.UndoItemServed(itemId), cancellationToken);
+
     public Task<OrderResponse> CancelItemAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.CancelItem(itemId), cancellationToken);
 

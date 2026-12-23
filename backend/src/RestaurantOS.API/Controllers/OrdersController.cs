@@ -72,6 +72,11 @@ public class OrdersController : ControllerBase
     public async Task<ActionResult<OrderResponse>> ServeItem(Guid id, Guid itemId, CancellationToken ct) =>
         Ok(await _orderService.MarkItemServedAsync(id, itemId, ct));
 
+    [HttpPost("{id:guid}/items/{itemId:guid}/undo-serve")]
+    [Authorize(Roles = FloorRoles)]
+    public async Task<ActionResult<OrderResponse>> UndoServeItem(Guid id, Guid itemId, CancellationToken ct) =>
+        Ok(await _orderService.UndoItemServedAsync(id, itemId, ct));
+
     [HttpPost("{id:guid}/items/{itemId:guid}/cancel")]
     [Authorize(Roles = FloorRoles)]
     public async Task<ActionResult<OrderResponse>> CancelItem(Guid id, Guid itemId, CancellationToken ct) =>
@@ -112,4 +117,9 @@ public class OrdersController : ControllerBase
     [Authorize(Roles = ProductionRoles)]
     public async Task<ActionResult<OrderResponse>> MarkItemReady(Guid id, Guid itemId, CancellationToken ct) =>
         Ok(await _orderService.MarkItemReadyAsync(id, itemId, ct));
+
+    [HttpPost("{id:guid}/items/{itemId:guid}/undo-ready")]
+    [Authorize(Roles = ProductionRoles)]
+    public async Task<ActionResult<OrderResponse>> UndoReadyItem(Guid id, Guid itemId, CancellationToken ct) =>
+        Ok(await _orderService.UndoItemReadyAsync(id, itemId, ct));
 }

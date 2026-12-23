@@ -4,7 +4,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClie
 import { ApiError } from '@/api/errors'
 import { kitchenApi, kitchenKeys, type KitchenTicket, type KitchenView } from '@/api/kitchen'
 import type { StationType } from '@/api/stations'
-import { orderKeys, ordersApi } from '@/api/orders'
+import { orderKeys, ordersApi, type OrderItemStatus } from '@/api/orders'
 import { useStations } from '@/features/stations/hooks'
 
 /** Tickets refresh on the hub's OrderChanged event; this slow refetch only covers a dropped connection. */
@@ -50,11 +50,19 @@ export function useActiveStations() {
 
 // ── Advancing items ──────────────────────────────────────────────────────────
 
-/** Start (→ InProgress) or ready (→ Ready) one item, or every remaining item when bumping a ticket. */
+export type KitchenAction = 'start' | 'ready' | 'undo-ready'
+
+const STATUS_AFTER: Record<KitchenAction, OrderItemStatus> = {
+  start: 'InProgress',
+  ready: 'Ready',
+  'undo-ready': 'InProgress',
+}
+
+/** Start, ready or un-ready one item, or every remaining item when bumping a ticket. */
 export interface AdvanceItems {
   orderId: string
   itemIds: string[]
-  to: 'InProgress' | 'Ready'
+  action: KitchenAction
 }
 
 const ADVANCE_KEY = ['kitchen', 'advance'] as const
@@ -64,14 +72,14 @@ const ADVANCE_KEY = ['kitchen', 'advance'] as const
  * items, so a ready item leaves the station screen (and an emptied ticket with it);
  * the passes keep it, marked Ready. Held items are never touched here.
  */
-function patchTickets(tickets: KitchenTicket[] | undefined, isPass: boolean, { orderId, itemIds, to }: AdvanceItems) {
+function patchTickets(tickets: KitchenTicket[] | undefined, isPass: boolean, { orderId, itemIds, action }: AdvanceItems) {
   if (!tickets) return tickets
   const ids = new Set(itemIds)
   return tickets.flatMap((ticket) => {
     // The order's other rounds are separate tickets and don't change.
     if (ticket.orderId !== orderId || !ticket.items.some((item) => ids.has(item.id))) return [ticket]
     const items = ticket.items
-      .map((item) => (ids.has(item.id) ? { ...item, status: to } : item))
+      .map((item) => (ids.has(item.id) ? { ...item, status: STATUS_AFTER[action] } : item))
       .filter((item) => isPass || item.status !== 'Ready')
     return items.length > 0 ? [{ ...ticket, isNew: false, items }] : []
   })
@@ -94,8 +102,7 @@ export function useAdvanceItems() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ADVANCE_KEY,
-    mutationFn: async ({ orderId, itemIds, to }: AdvanceItems) => {
-      const action = to === 'InProgress' ? 'start' : 'ready'
+    mutationFn: async ({ orderId, itemIds, action }: AdvanceItems) => {
       const results = await Promise.allSettled(itemIds.map((itemId) => ordersApi.itemAction(orderId, itemId, action)))
       const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
       if (failure) throw failure.reason
@@ -118,7 +125,7 @@ export function useAdvanceItems() {
   })
 }
 
-/** Item ids with a start / ready request in flight, so a second tap can't skip a step. */
+/** Item ids with a start, ready or undo request in flight, so a second tap can't skip a step. */
 export function useItemsInFlight(): ReadonlySet<string> {
   const pending = useMutationState({
     filters: { mutationKey: ADVANCE_KEY, status: 'pending' },

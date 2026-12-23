@@ -71,6 +71,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
   const [recentlyReady, setRecentlyReady] = useState<ReadonlyMap<string, number>>(() => new Map())
 
+  const forgetReady = useCallback((orderId: string) => {
+    setRecentlyReady((current) => {
+      if (!current.has(orderId)) return current
+      const next = new Map(current)
+      next.delete(orderId)
+      return next
+    })
+  }, [])
+
   const connectionRef = useRef<HubConnection | null>(null)
   const groupsRef = useRef(new Map<string, { group: HubGroup; count: number }>())
 
@@ -109,6 +118,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       toast(`${where} · ${event.itemName} is ready`, {
         action: canOpen ? { label: 'Open', onClick: () => navigateRef.current(`/m/orders/${event.orderId}`) } : undefined,
       })
+    })
+
+    hub.on('ItemReadyUndone', (event: ItemReadyEvent) => {
+      forgetReady(event.orderId)
+      const where = event.tableNumber !== null ? `Table ${event.tableNumber}` : 'Takeaway'
+      toast.warning(`${where}: ${event.itemName} is not ready after all`)
     })
 
     hub.onreconnecting(() => report('reconnecting'))
@@ -159,7 +174,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       connectionRef.current = null
       void hub.stop()
     }
-  }, [token, role, queryClient])
+  }, [token, role, queryClient, forgetReady])
 
   const acquireGroup = useCallback((group: HubGroup) => {
     const key = groupKey(group)
@@ -187,18 +202,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const acknowledgeReady = useCallback((orderId: string) => {
-    setRecentlyReady((current) => {
-      if (!current.has(orderId)) return current
-      const next = new Map(current)
-      next.delete(orderId)
-      return next
-    })
-  }, [])
-
   const value = useMemo<RealtimeContextValue>(
-    () => ({ status, acquireGroup, recentlyReady, acknowledgeReady }),
-    [status, acquireGroup, recentlyReady, acknowledgeReady],
+    () => ({ status, acquireGroup, recentlyReady, acknowledgeReady: forgetReady }),
+    [status, acquireGroup, recentlyReady, forgetReady],
   )
 
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>

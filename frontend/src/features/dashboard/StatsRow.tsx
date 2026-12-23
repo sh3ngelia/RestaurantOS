@@ -18,7 +18,7 @@ import { FAST } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { useHubGroup } from '@/realtime/useRealtime'
 import { useActiveStations, useKitchenStats, useKitchenTickets } from '@/features/kitchen/hooks'
-import { isHeldOnly } from '@/features/kitchen/rules'
+import { isFinished, isHeldOnly } from '@/features/kitchen/rules'
 import { choiceLabel, choiceToView, modeForRole, readChoice, resolveChoice } from '@/features/kitchen/station-choice'
 import { useMenuItems } from '@/features/menu/hooks'
 import { getMenuPermissions } from '@/features/menu/permissions'
@@ -252,8 +252,8 @@ function StationTicketsStat({ label, role }: { label: string; role: Role }) {
   const tickets = useKitchenTickets(view)
   const where = choice ? choiceLabel(choice, role, stations.active) : ''
   // Tickets with something to cook; ones only waiting for their course are counted apart.
-  const count = tickets.data?.filter((t) => !isHeldOnly(t)).length ?? 0
-  const onHold = (tickets.data?.length ?? 0) - count
+  const count = tickets.data?.filter((t) => !isHeldOnly(t) && !isFinished(t)).length ?? 0
+  const onHold = tickets.data?.filter(isHeldOnly).length ?? 0
 
   let body: ReactNode
   if (stations.isPending || tickets.isPending) {

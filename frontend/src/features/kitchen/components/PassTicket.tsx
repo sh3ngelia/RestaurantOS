@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { notifyOrderError, useOrder } from '@/features/orders/hooks'
 import { courseLabel, lastCourseReady } from '@/features/orders/rules'
 import { useFireNext } from '../hooks'
-import { groupByCourse, readyCourses, splitHeld } from '../rules'
+import { groupByCourse, nextAction, readyCourses, splitHeld } from '../rules'
 import { HeldItems } from './HeldItems'
 import { KitchenItem } from './KitchenItem'
 import { TicketFrame } from './TicketFrame'
@@ -15,7 +15,7 @@ import { TicketFrame } from './TicketFrame'
 interface PassTicketProps {
   ticket: KitchenTicket
   now: Date
-  /** Kitchen and Manager may mark items ready from the pass; Bar watches. */
+  /** The people who own this type of station, and Managers, may mark items ready and take that back. */
   canMarkReady: boolean
   /** Kitchen and Manager may fire the next held course. */
   canFire: boolean
@@ -23,13 +23,15 @@ interface PassTicketProps {
   nextCourse: Course | null
   inFlight: ReadonlySet<string>
   onReady: (itemIds: string[]) => void
+  onUndoReady: (itemIds: string[]) => void
 }
 
 /**
  * One round of an order on the pass: every fired item with its station and status, which courses can go,
- * and the held courses still to fire, with how long ago the course before them was ready.
+ * and the held courses still to fire, with how long ago the course before them was ready. Served and
+ * cancelled items stay on it until the order is closed.
  */
-export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inFlight, onReady }: PassTicketProps) {
+export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inFlight, onReady, onUndoReady }: PassTicketProps) {
   const { active, held } = splitHeld(ticket)
   const goes = readyCourses(ticket)
   const ready = new Set(goes)
@@ -57,7 +59,7 @@ export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inF
           </h3>
           <ul className="divide-y divide-border">
             {items.map((item) => {
-              const actionable = canMarkReady && item.status !== 'Ready'
+              const actionable = canMarkReady && nextAction(item) !== null
               return (
                 <li key={item.id}>
                   <KitchenItem
@@ -65,6 +67,7 @@ export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inF
                     showStation
                     actionLabel={actionable ? 'Ready' : undefined}
                     onAction={actionable ? () => onReady([item.id]) : undefined}
+                    onUndo={canMarkReady && item.status === 'Ready' ? () => onUndoReady([item.id]) : undefined}
                     busy={inFlight.has(item.id)}
                   />
                 </li>
@@ -97,7 +100,7 @@ function FireNext({ ticket, course, now, canFire }: { ticket: KitchenTicket; cou
       const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(previous.readyAt)) / 60_000))
       cue = `${name} ready ${minutes === 0 ? 'just now' : `${minutes} min ago`}`
     } else {
-      cue = `${name} not all ready yet`
+      cue = previous.done ? `${name} done` : `${name} not all ready yet`
     }
   }
 

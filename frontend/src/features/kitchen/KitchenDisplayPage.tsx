@@ -23,6 +23,7 @@ import {
   allDay,
   canFireFromPass,
   canMarkReadyOnPass,
+  isFinished,
   isHeldOnly,
   nextHeldCourse,
   orderForDisplay,
@@ -42,6 +43,8 @@ import {
   type StationChoice,
 } from './station-choice'
 import { useFullScreen } from './useFullScreen'
+
+const UNDO_TOAST_MS = 10_000
 
 const TICKET_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] items-start gap-3'
 
@@ -90,18 +93,37 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
     writeChoice(mode, next)
   }
 
+  // A ready item leaves the station screen, so taking it back has to be offered here.
+  function offerUndo(ticket: KitchenTicket, itemIds: string[]) {
+    const single = itemIds.length === 1 ? ticket.items.find((i) => i.id === itemIds[0]) : undefined
+    toast(single ? `${single.name} is ready` : `${itemIds.length} items are ready`, {
+      duration: UNDO_TOAST_MS,
+      action: { label: 'Undo', onClick: () => run(ticket, { itemIds, action: 'undo-ready' }) },
+    })
+  }
+
   function run(ticket: KitchenTicket, change: Omit<AdvanceItems, 'orderId'>) {
     const where = ticket.tableNumber !== null ? `table ${ticket.tableNumber}` : `order #${ticket.orderNumber}`
     const single = change.itemIds.length === 1 ? ticket.items.find((i) => i.id === change.itemIds[0]) : undefined
-    const failure = single
-      ? `Couldn't ${change.to === 'InProgress' ? 'start' : 'mark ready'} ${single.name}`
-      : `Couldn't bump ${where}`
-    advance.mutate({ orderId: ticket.orderId, ...change }, { onError: (error) => notifyOrderError(error, failure) })
+    const failure =
+      change.action === 'undo-ready'
+        ? `Couldn't undo ${single?.name ?? where}`
+        : single
+          ? `Couldn't ${change.action === 'start' ? 'start' : 'mark ready'} ${single.name}`
+          : `Couldn't bump ${where}`
+    advance.mutateAsync({ orderId: ticket.orderId, ...change }).then(
+      () => {
+        if (change.action === 'ready' && view?.kind === 'station') offerUndo(ticket, change.itemIds)
+      },
+      (error: unknown) => notifyOrderError(error, failure),
+    )
   }
 
   const list = useMemo(() => orderForDisplay(tickets.data ?? []), [tickets.data])
   const lines = useMemo(() => allDay(list), [list])
   const onHold = list.filter(isHeldOnly).length
+  const finished = list.filter(isFinished).length
+  const cooking = list.length - onHold - finished
   const withAllDay = view !== null && showsAllDay(view) && list.length > 0
   const choiceCount = options.stations.length + options.overviews.length
 
@@ -117,10 +139,11 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
               canFire={canFireFromPass(role, passType)}
               nextCourse={nextHeldCourse(list, ticket.orderId)}
               inFlight={inFlight}
-              onReady={(itemIds) => run(ticket, { itemIds, to: 'Ready' })}
+              onReady={(itemIds) => run(ticket, { itemIds, action: 'ready' })}
+              onUndoReady={(itemIds) => run(ticket, { itemIds, action: 'undo-ready' })}
             />
           ) : (
-            <StationTicket ticket={ticket} now={now} inFlight={inFlight} onAdvance={(itemIds, to) => run(ticket, { itemIds, to })} />
+            <StationTicket ticket={ticket} now={now} inFlight={inFlight} onAdvance={(itemIds, action) => run(ticket, { itemIds, action })} />
           )}
         </li>
       ))}
@@ -131,7 +154,7 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center gap-3">
         {stations.isSuccess && choiceCount <= 1 ? (
-          // One screen to choose from (a Bar user with one bar): no picker, just its name.
+          // One screen to choose from (a Bar user with no bar station): no picker, just its name.
           <h1 className="text-2xl font-semibold">{label}</h1>
         ) : (
           <StationPicker
@@ -144,8 +167,9 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
         )}
         {tickets.isSuccess && (
           <p className="text-lg font-medium tabular-nums" aria-live="polite">
-            {list.length - onHold} {list.length - onHold === 1 ? 'ticket' : 'tickets'}
+            {cooking} {cooking === 1 ? 'ticket' : 'tickets'}
             {onHold > 0 && <span className="text-muted-foreground"> · {onHold} on hold</span>}
+            {finished > 0 && <span className="text-muted-foreground"> · {finished} served</span>}
           </p>
         )}
         <div className="ml-auto flex items-center gap-2">

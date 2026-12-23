@@ -51,7 +51,10 @@ const SENT: readonly OrderItemStatus[] = ['Held', 'Pending', 'InProgress', 'Read
 
 /** Quantity and removal are only possible before the item is sent, and never once a guest paid for it. */
 export const isEditable = (item: OrderItem) => item.status === 'Draft' && item.paymentId === null
-export const canServe = (item: OrderItem) => item.status === 'Ready'
+/** Kitchens that work from printed tickets never mark items ready, so anything fired can be served. */
+export const canServe = (item: OrderItem) => ['Pending', 'InProgress', 'Ready'].includes(item.status)
+export const canUndoServe = (item: OrderItem) => item.status === 'Served'
+export const canUndoReady = (item: OrderItem) => item.status === 'Ready'
 /** Sent but not yet ready (Draft lines are removed instead of cancelled). */
 export const canCancelItem = (item: OrderItem) =>
   ['Held', 'Pending', 'InProgress'].includes(item.status) && item.paymentId === null
@@ -99,9 +102,10 @@ export function heldCourseInfo(order: Order): { course: Course; previousFiredAt:
 
 /**
  * The course before the next held one, and when its last item was marked ready: the chef's
- * cue for firing. `readyAt` is null while that course is still being cooked.
+ * cue for firing. `readyAt` is null while that course is still being cooked, and when it was
+ * served without anyone marking it ready.
  */
-export function lastCourseReady(order: Order): { course: Course; readyAt: string | null } | null {
+export function lastCourseReady(order: Order): { course: Course; done: boolean; readyAt: string | null } | null {
   const held = nextHeldCourse(order)
   if (!held) return null
   const course = previousCourse(order.items, held)
@@ -109,7 +113,7 @@ export function lastCourseReady(order: Order): { course: Course; readyAt: string
   // A late addition still on the ticket (Draft) isn't part of the course that went out.
   const items = order.items.filter((i) => i.course === course && isFired(i))
   const done = items.every((i) => i.status === 'Ready' || i.status === 'Served')
-  return { course, readyAt: done ? latest(items.map((i) => i.readyAt)) : null }
+  return { course, done, readyAt: done ? latest(items.map((i) => i.readyAt)) : null }
 }
 
 export const hasPayments = (order: Order) => order.payments.length > 0

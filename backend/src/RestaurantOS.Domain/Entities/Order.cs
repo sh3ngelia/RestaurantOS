@@ -158,6 +158,8 @@ public class Order : BaseEntity
     public void StartItem(Guid itemId) => ChangeItem(itemId, i => i.StartPreparation());
     public void MarkItemReady(Guid itemId, DateTime utcNow) => ChangeItem(itemId, i => i.MarkAsReady(utcNow));
     public void MarkItemServed(Guid itemId) => ChangeItem(itemId, i => i.MarkAsServed());
+    public void UndoItemReady(Guid itemId) => ChangeItem(itemId, i => i.UndoReady());
+    public void UndoItemServed(Guid itemId) => ChangeItem(itemId, i => i.UndoServed());
     public void CancelItem(Guid itemId) =>
         ChangeItem(itemId, i =>
         {

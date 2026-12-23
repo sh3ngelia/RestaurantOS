@@ -44,6 +44,8 @@ export const KITCHEN_STATUS_LABELS: Partial<Record<KitchenTicketItem['status'], 
   Pending: 'Waiting',
   InProgress: 'Preparing',
   Ready: 'Ready',
+  Served: 'Served',
+  Cancelled: 'Cancelled',
 }
 
 export const KITCHEN_STATUS_TONES: Partial<Record<KitchenTicketItem['status'], StatusTone>> = {
@@ -51,14 +53,26 @@ export const KITCHEN_STATUS_TONES: Partial<Record<KitchenTicketItem['status'], S
   Pending: 'neutral',
   InProgress: 'active',
   Ready: 'attention',
+  Served: 'muted',
+  Cancelled: 'muted',
 }
 
-/** The status a tap moves an item to on a station screen: Pending → InProgress → Ready. Held items don't move. */
-export function nextStatus(item: KitchenTicketItem): 'InProgress' | 'Ready' | null {
-  if (item.status === 'Pending') return 'InProgress'
-  if (item.status === 'InProgress') return 'Ready'
+/** What a tap does to an item on a station screen: start it, then mark it ready. Held items don't move. */
+export function nextAction(item: KitchenTicketItem): 'start' | 'ready' | null {
+  if (item.status === 'Pending') return 'start'
+  if (item.status === 'InProgress') return 'ready'
   return null
 }
+
+/** Served and cancelled items need nothing more from the kitchen. */
+export const isDone = (item: KitchenTicketItem) => item.status === 'Served' || item.status === 'Cancelled'
+
+/** Everything on the ticket was served or cancelled; it stays on the pass, greyed out, until the order is closed. */
+export const isFinished = (ticket: KitchenTicket) => ticket.items.every(isDone)
+
+/** The label of a finished ticket. */
+export const finishedLabel = (ticket: KitchenTicket) =>
+  ticket.items.some((i) => i.status === 'Served') ? 'Served' : 'Cancelled'
 
 export function groupByCourse(items: KitchenTicketItem[]): { course: Course; items: KitchenTicketItem[] }[] {
   return COURSES.map((course) => ({ course, items: items.filter((i) => i.course === course) })).filter((g) => g.items.length > 0)
@@ -68,20 +82,23 @@ export function groupByCourse(items: KitchenTicketItem[]): { course: Course; ite
 
 export const isHeld = (item: KitchenTicketItem) => item.status === 'Held'
 
-/** Fired items (to cook or ready) and held ones (waiting for their course), kept apart on the ticket. */
+/** Fired items (to cook, ready or done) and held ones (waiting for their course), kept apart on the ticket. */
 export function splitHeld(ticket: KitchenTicket) {
   return { active: ticket.items.filter((i) => !isHeld(i)), held: ticket.items.filter(isHeld) }
 }
 
-/** Nothing on the ticket has been fired yet: shown muted, after the tickets being cooked. */
-export const isHeldOnly = (ticket: KitchenTicket) => ticket.items.length > 0 && ticket.items.every(isHeld)
+/** All that is left on the ticket waits for its course: shown muted, after the tickets being cooked. */
+export function isHeldOnly(ticket: KitchenTicket) {
+  const open = ticket.items.filter((i) => !isDone(i))
+  return open.length > 0 && open.every(isHeld)
+}
 
 /** An add-on waiting for someone to start it. One with only held items can't be started, so it waits with the others. */
 export const isNewAddOn = (ticket: KitchenTicket) => ticket.isNew && !isHeldOnly(ticket)
 
-/** New add-ons first, then tickets being cooked, then tickets only on hold; oldest first in each, as the API sends them. */
+/** New add-ons first, then tickets being cooked, on hold and finished; oldest first in each, as the API sends them. */
 export function orderForDisplay(tickets: readonly KitchenTicket[]) {
-  const rank = (ticket: KitchenTicket) => (isNewAddOn(ticket) ? 0 : isHeldOnly(ticket) ? 2 : 1)
+  const rank = (ticket: KitchenTicket) => (isNewAddOn(ticket) ? 0 : isFinished(ticket) ? 3 : isHeldOnly(ticket) ? 2 : 1)
   return [...tickets].sort((a, b) => rank(a) - rank(b))
 }
 
@@ -100,9 +117,9 @@ export function nextHeldCourse(tickets: readonly KitchenTicket[], orderId: strin
   return COURSES.find((course) => held.includes(course)) ?? null
 }
 
-/** Courses where everything fired so far is Ready: the pass can send them out. Held items don't count. */
+/** Courses where everything fired and not yet served is Ready: the pass can send them out. Held items don't count. */
 export function readyCourses(ticket: KitchenTicket): Course[] {
-  return groupByCourse(splitHeld(ticket).active)
+  return groupByCourse(splitHeld(ticket).active.filter((i) => !isDone(i)))
     .filter((group) => group.items.every((i) => i.status === 'Ready'))
     .map((group) => group.course)
 }

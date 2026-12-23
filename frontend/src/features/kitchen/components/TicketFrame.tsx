@@ -9,7 +9,9 @@ import {
   TICKET_WARNING_MINUTES,
   TIME_STATE_TONES,
   addOnLabel,
+  finishedLabel,
   formatTimer,
+  isFinished,
   isHeldOnly,
   isNewAddOn,
   ticketKey,
@@ -37,12 +39,15 @@ interface TicketFrameProps {
 /**
  * A ticket's card: big table number, small order number and a ticking timer that changes colour
  * as it ages. A ticket with only held items has nothing cooking, so it is muted and has no timer.
- * Later rounds carry their add-on label, highlighted until someone starts them.
+ * Later rounds carry their add-on label, highlighted until someone starts them. A finished ticket
+ * is greyed out.
  */
 export function TicketFrame({ ticket, now, badge, highlight = false, footer, children }: TicketFrameProps) {
-  const onHold = isHeldOnly(ticket) || ticket.firedAt === null
+  const finished = isFinished(ticket)
+  const onHold = !finished && (isHeldOnly(ticket) || ticket.firedAt === null)
+  const idle = finished || onHold
   const elapsed = ticket.firedAt ? now.getTime() - new Date(ticket.firedAt).getTime() : 0
-  const state: TicketTimeState = onHold ? 'normal' : ticketTimeState(elapsed)
+  const state: TicketTimeState = idle ? 'normal' : ticketTimeState(elapsed)
   const tone = STATUS_TONE_CLASSES[TIME_STATE_TONES[state]]
   const where = ticket.tableNumber !== null ? `Table ${ticket.tableNumber}` : 'Takeaway'
   const headingId = `ticket-${ticketKey(ticket)}`
@@ -54,8 +59,10 @@ export function TicketFrame({ ticket, now, badge, highlight = false, footer, chi
       aria-labelledby={headingId}
       className={cn(
         'flex flex-col overflow-hidden rounded-md border-2 transition-colors duration-150',
-        onHold ? 'border-dashed border-border bg-card/50 text-muted-foreground' : 'bg-card',
-        highlight || isNew ? 'border-status-attention' : !onHold && FRAME_BORDER[state],
+        idle ? 'border-border text-muted-foreground' : 'bg-card',
+        onHold && 'border-dashed bg-card/50',
+        finished && 'bg-muted/40',
+        highlight || isNew ? 'border-status-attention' : !idle && FRAME_BORDER[state],
       )}
     >
       <header
@@ -87,8 +94,8 @@ export function TicketFrame({ ticket, now, badge, highlight = false, footer, chi
           )}
         </div>
         <div className="flex flex-col items-end gap-1">
-          {onHold || !ticket.firedAt ? (
-            <p className="text-xl leading-none font-semibold">On hold</p>
+          {idle || !ticket.firedAt ? (
+            <p className="text-xl leading-none font-semibold">{finished ? finishedLabel(ticket) : 'On hold'}</p>
           ) : (
             <p className={cn('text-3xl leading-none font-semibold tabular-nums', state !== 'normal' && tone.text)}>
               <span className="sr-only">Open for </span>

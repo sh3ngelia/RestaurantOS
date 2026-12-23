@@ -14,6 +14,8 @@ public class OrderTests
         ["change a quantity"] = o => o.UpdateItemQuantity(o.Items.First().Id, 2),
         ["cancel an item"] = o => o.CancelItem(o.Items.First().Id),
         ["send a round"] = o => o.SendRound([], Now),
+        ["undo ready"] = o => o.UndoItemReady(o.Items.First().Id),
+        ["undo served"] = o => o.UndoItemServed(o.Items.First().Id),
         ["take a payment"] = o => o.AddPayment(1m, PaymentMethod.Cash, 0m, WaiterId, Now),
         ["pay by items"] = o => o.AddPayment([o.Items.First().Id], PaymentMethod.Card, 0m, WaiterId, Now),
         ["void it"] = o => o.Void("Guests left"),
@@ -190,6 +192,79 @@ public class OrderTests
         var ex = Assert.Throws<DomainException>(() => order.SendRound([dish.Id], Now));
 
         Assert.Contains("Khachapuri", ex.Message);
+    }
+
+    [Fact]
+    public void MarkItemServed_NeverMarkedReady_HasNoReadyTime()
+    {
+        var order = OrderWith(30m);
+        var item = order.Items.Single();
+        order.SendRound([], Now);
+
+        order.MarkItemServed(item.Id);
+
+        Assert.Equal(OrderItemStatus.Served, item.Status);
+        Assert.Null(item.ReadyAt);
+    }
+
+    [Fact]
+    public void MarkItemServed_CourseNotFired_Throws()
+    {
+        var order = DineInOrder();
+        var kitchen = Kitchen();
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
+        var held = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        order.SendRound([], Now);
+
+        Assert.Throws<DomainException>(() => order.MarkItemServed(held.Id));
+    }
+
+    [Fact]
+    public void UndoItemReady_ReadyItem_IsInProgressWithoutReadyTime()
+    {
+        var order = OrderWith(30m);
+        var item = order.Items.Single();
+        order.SendRound([], Now);
+        order.MarkItemReady(item.Id, Now.AddMinutes(12));
+
+        order.UndoItemReady(item.Id);
+
+        Assert.Equal(OrderItemStatus.InProgress, item.Status);
+        Assert.Null(item.ReadyAt);
+    }
+
+    [Fact]
+    public void UndoItemReady_ServedItem_Throws()
+    {
+        var order = OrderWith(30m);
+        ServeAll(order);
+
+        Assert.Throws<DomainException>(() => order.UndoItemReady(order.Items.Single().Id));
+    }
+
+    [Fact]
+    public void UndoItemServed_ServedItem_IsReadyWithItsReadyTime()
+    {
+        var order = OrderWith(30m);
+        var item = order.Items.Single();
+        order.SendRound([], Now);
+        order.MarkItemReady(item.Id, Now.AddMinutes(12));
+        order.MarkItemServed(item.Id);
+
+        order.UndoItemServed(item.Id);
+
+        Assert.Equal((OrderItemStatus.Ready, Now.AddMinutes(12)), (item.Status, item.ReadyAt));
+    }
+
+    [Fact]
+    public void UndoItemServed_ReadyItem_Throws()
+    {
+        var order = OrderWith(30m);
+        var item = order.Items.Single();
+        order.SendRound([], Now);
+        order.MarkItemReady(item.Id, Now);
+
+        Assert.Throws<DomainException>(() => order.UndoItemServed(item.Id));
     }
 
     [Fact]

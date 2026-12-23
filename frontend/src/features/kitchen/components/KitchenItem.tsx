@@ -1,10 +1,11 @@
-import { LoaderCircle, TriangleAlert } from 'lucide-react'
+import { LoaderCircle, TriangleAlert, Undo2 } from 'lucide-react'
 
 import type { KitchenTicketItem } from '@/api/kitchen'
 import { StatusChip } from '@/components/StatusChip'
+import { Button } from '@/components/ui/button'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
-import { KITCHEN_STATUS_LABELS, KITCHEN_STATUS_TONES } from '../rules'
+import { KITCHEN_STATUS_LABELS, KITCHEN_STATUS_TONES, isDone } from '../rules'
 
 /** Allergens as large text tags in the warning colour, with a sentence for screen readers. */
 export function KitchenAllergens({ item }: { item: KitchenTicketItem }) {
@@ -33,29 +34,39 @@ interface KitchenItemProps {
   /** What a tap does ("Start", "Ready"), or undefined for a read-only line. */
   actionLabel?: string
   onAction?: () => void
+  /** Takes a ready item back. Its own button, so a tap on the line can't undo it by accident. */
+  onUndo?: () => void
   /** A request for this item is in flight; taps are ignored until it settles. */
   busy?: boolean
 }
 
 /** One line on a ticket. The whole line is the tap target on a wall-mounted touch screen. */
-export function KitchenItem({ item, showStation = false, actionLabel, onAction, busy = false }: KitchenItemProps) {
+export function KitchenItem({ item, showStation = false, actionLabel, onAction, onUndo, busy = false }: KitchenItemProps) {
   const statusLabel = KITCHEN_STATUS_LABELS[item.status]
   const tone = KITCHEN_STATUS_TONES[item.status] ?? 'neutral'
   const ready = item.status === 'Ready'
   // Held lines recede: their section heading says why. Allergens stay red regardless.
   const held = item.status === 'Held'
+  const done = isDone(item)
+  const quiet = held || done
 
   const body = (
     <>
-      <span className={cn('w-10 shrink-0 leading-7 font-bold tabular-nums', held ? 'text-xl text-muted-foreground' : 'text-2xl')}>
+      <span className={cn('w-10 shrink-0 leading-7 font-bold tabular-nums', quiet ? 'text-xl text-muted-foreground' : 'text-2xl')}>
         {item.quantity}×
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block leading-7 font-semibold break-words', held ? 'text-lg text-muted-foreground' : 'text-xl')}>
+        <span
+          className={cn(
+            'block leading-7 font-semibold break-words',
+            quiet ? 'text-lg text-muted-foreground' : 'text-xl',
+            item.status === 'Cancelled' && 'line-through',
+          )}
+        >
           {item.name}
         </span>
         {(item.seatNumber !== null || item.notes || showStation) && (
-          <span className={cn('mt-0.5 block text-base', held ? 'text-muted-foreground' : 'text-foreground/85')}>
+          <span className={cn('mt-0.5 block text-base', quiet ? 'text-muted-foreground' : 'text-foreground/85')}>
             {showStation && <span className="text-muted-foreground">{item.stationName}</span>}
             {showStation && (item.seatNumber !== null || item.notes) && <span aria-hidden="true"> · </span>}
             {item.seatNumber !== null && <span className="font-medium">Seat {item.seatNumber}</span>}
@@ -63,7 +74,7 @@ export function KitchenItem({ item, showStation = false, actionLabel, onAction, 
             {item.notes && <span className="font-medium">{item.notes}</span>}
           </span>
         )}
-        <KitchenAllergens item={item} />
+        {!done && <KitchenAllergens item={item} />}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1.5">
         {statusLabel && !held && (showStation || item.status === 'InProgress') && (
@@ -82,6 +93,13 @@ export function KitchenItem({ item, showStation = false, actionLabel, onAction, 
             {busy && <LoaderCircle className="size-4 animate-spin" />}
             {actionLabel}
           </span>
+        )}
+        {onUndo && (
+          <Button variant="outline" className="h-10 px-3 text-base" onClick={onUndo} disabled={busy} aria-busy={busy}>
+            {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
+            Undo
+            <span className="sr-only">, {item.name} is not ready</span>
+          </Button>
         )}
       </span>
     </>

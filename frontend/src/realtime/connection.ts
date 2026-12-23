@@ -30,11 +30,12 @@ export function createKitchenConnection(): HubConnection {
     .build()
 }
 
-/** Server events. Both are signals to refetch over REST; neither carries state to patch in. */
+/** Server events. They are signals to refetch over REST; none carries state to patch in. */
 export interface OrderChangedEvent {
   orderId: string
 }
 
+/** Sent with `ItemReady`, and with `ItemReadyUndone` when the kitchen or bar takes it back. */
 export interface ItemReadyEvent {
   orderId: string
   tableNumber: number | null

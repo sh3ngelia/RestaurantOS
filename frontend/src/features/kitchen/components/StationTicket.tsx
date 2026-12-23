@@ -3,7 +3,8 @@ import { CheckCheck } from 'lucide-react'
 import type { KitchenTicket } from '@/api/kitchen'
 import { Button } from '@/components/ui/button'
 import { courseLabel } from '@/features/orders/rules'
-import { groupByCourse, nextStatus, splitHeld } from '../rules'
+import type { KitchenAction } from '../hooks'
+import { groupByCourse, nextAction, splitHeld } from '../rules'
 import { HeldItems } from './HeldItems'
 import { KitchenItem } from './KitchenItem'
 import { TicketFrame } from './TicketFrame'
@@ -12,7 +13,7 @@ interface StationTicketProps {
   ticket: KitchenTicket
   now: Date
   inFlight: ReadonlySet<string>
-  onAdvance: (itemIds: string[], to: 'InProgress' | 'Ready') => void
+  onAdvance: (itemIds: string[], action: KitchenAction) => void
 }
 
 /**
@@ -35,7 +36,7 @@ export function StationTicket({ ticket, now, inFlight, onAdvance }: StationTicke
             variant="outline"
             className="h-12 w-full text-base"
             disabled={bumping}
-            onClick={() => onAdvance(remaining.map((i) => i.id), 'Ready')}
+            onClick={() => onAdvance(remaining.map((i) => i.id), 'ready')}
           >
             <CheckCheck aria-hidden="true" />
             Bump ticket
@@ -51,13 +52,13 @@ export function StationTicket({ ticket, now, inFlight, onAdvance }: StationTicke
           <h3 className="px-4 pt-2.5 text-sm font-semibold text-muted-foreground">{courseLabel(course)}</h3>
           <ul className="divide-y divide-border">
             {items.map((item) => {
-              const to = nextStatus(item)
+              const action = nextAction(item)
               return (
                 <li key={item.id}>
                   <KitchenItem
                     item={item}
-                    actionLabel={to === 'InProgress' ? 'Start' : to === 'Ready' ? 'Ready' : undefined}
-                    onAction={to ? () => onAdvance([item.id], to) : undefined}
+                    actionLabel={action === 'start' ? 'Start' : action === 'ready' ? 'Ready' : undefined}
+                    onAction={action ? () => onAdvance([item.id], action) : undefined}
                     busy={inFlight.has(item.id)}
                   />
                 </li>

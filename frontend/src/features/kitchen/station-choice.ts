@@ -45,8 +45,8 @@ export interface ChoiceOptions {
 /**
  * What each role may open, mirroring the API's rules (it answers 403 otherwise):
  * - Kitchen: Kitchen-type stations, and the Kitchen pass.
- * - Bar: Bar-type stations; "All bars" only when there is more than one (with exactly one, the
- *   screen opens it and hides the picker). With none, "All bars" so the screen has something.
+ * - Bar: Bar-type stations, and the overview of them: that is where finished tickets stay until
+ *   the order is closed. "Bar pass" with one bar, "All bars" otherwise.
  * - Manager: every station, the Kitchen pass, the Bar overview and all stations at once.
  * `stations` must be active and in display order.
  */
@@ -57,7 +57,7 @@ export function choiceOptions(role: Role, stations: readonly Station[]): ChoiceO
       return { stations: ofType('Kitchen'), overviews: [{ value: KITCHEN_PASS, label: 'Kitchen pass' }] }
     case 'Bar': {
       const bars = ofType('Bar')
-      return { stations: bars, overviews: bars.length === 1 ? [] : [{ value: BAR_OVERVIEW, label: 'All bars' }] }
+      return { stations: bars, overviews: [{ value: BAR_OVERVIEW, label: bars.length === 1 ? 'Bar pass' : 'All bars' }] }
     }
     case 'Manager':
       return {

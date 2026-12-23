@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChefHat, Flame, HandPlatter, LoaderCircle, Play, Send, Trash2, X } from 'lucide-react'
+import { ChefHat, Flame, HandPlatter, LoaderCircle, Play, Send, Trash2, Undo2, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { COURSES, type ItemAction, type Order, type OrderItem } from '@/api/orders'
@@ -20,6 +20,8 @@ import {
   canMarkReady,
   canServe,
   canStart,
+  canUndoReady,
+  canUndoServe,
   courseLabel,
   draftItems,
   isEditable,
@@ -28,7 +30,7 @@ import {
 } from '../rules'
 import { ItemStatusChip } from './ItemStatusChip'
 
-const ITEM_ACTIONS: readonly ItemAction[] = ['serve', 'start', 'ready', 'cancel']
+const ITEM_ACTIONS: readonly ItemAction[] = ['serve', 'undo-serve', 'start', 'ready', 'undo-ready', 'cancel']
 
 /** In-flight key for actions that wait for the server; null for optimistic ones. */
 function busyKey(action: OrderAction): string | null {
@@ -137,6 +139,10 @@ export function Ticket({ order, permissions, className }: TicketProps) {
                           onServe={() => tap({ type: 'item', itemId: item.id, action: 'serve' }, `${item.name} served`)}
                           onStart={() => tap({ type: 'item', itemId: item.id, action: 'start' })}
                           onReady={() => tap({ type: 'item', itemId: item.id, action: 'ready' }, `${item.name} is ready`)}
+                          onUndoServe={() =>
+                            tap({ type: 'item', itemId: item.id, action: 'undo-serve' }, `${item.name} is back to ready`)
+                          }
+                          onUndoReady={() => tap({ type: 'item', itemId: item.id, action: 'undo-ready' })}
                           onCancel={() => setCancelling({ open: true, item })}
                         />
                       </motion.li>
@@ -237,12 +243,27 @@ interface TicketLineProps {
   onQuantity: (quantity: number) => void
   onRemove: () => void
   onServe: () => void
+  onUndoServe: () => void
   onStart: () => void
   onReady: () => void
+  onUndoReady: () => void
   onCancel: () => void
 }
 
-function TicketLine({ item, editable, permissions, busyAction, onQuantity, onRemove, onServe, onStart, onReady, onCancel }: TicketLineProps) {
+function TicketLine({
+  item,
+  editable,
+  permissions,
+  busyAction,
+  onQuantity,
+  onRemove,
+  onServe,
+  onUndoServe,
+  onStart,
+  onReady,
+  onUndoReady,
+  onCancel,
+}: TicketLineProps) {
   const pending = busyAction !== undefined
   const icon = (action: ItemAction, idle: ReactNode) =>
     busyAction === action ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : idle
@@ -286,6 +307,11 @@ function TicketLine({ item, editable, permissions, busyAction, onQuantity, onRem
           </p>
           <AllergenBadges allergens={item.allergens} className="mt-1.5" />
         </div>
+        {editable && canUndoServe(item) && (
+          <LineIconButton label={`Undo serving ${item.name}`} onClick={onUndoServe} disabled={pending}>
+            {icon('undo-serve', <Undo2 aria-hidden="true" />)}
+          </LineIconButton>
+        )}
         <div className="flex shrink-0 flex-col items-end gap-1">
           <ItemStatusChip status={item.status} />
           <span className={cn('text-[13px] tabular-nums', done ? 'text-muted-foreground' : 'text-foreground/85')}>
@@ -306,7 +332,13 @@ function TicketLine({ item, editable, permissions, busyAction, onQuantity, onRem
             </>
           )}
           {canServe(item) && (
-            <Button size="sm" onClick={onServe} disabled={pending} aria-busy={busyAction === 'serve'}>
+            <Button
+              size="sm"
+              variant={ready ? 'default' : 'outline'}
+              onClick={onServe}
+              disabled={pending}
+              aria-busy={busyAction === 'serve'}
+            >
               {icon('serve', <HandPlatter aria-hidden="true" />)}
               Serve
             </Button>
@@ -321,6 +353,12 @@ function TicketLine({ item, editable, permissions, busyAction, onQuantity, onRem
             <Button size="sm" variant="outline" onClick={onReady} disabled={pending} aria-busy={busyAction === 'ready'}>
               {icon('ready', <ChefHat aria-hidden="true" />)}
               Mark ready
+            </Button>
+          )}
+          {permissions.canProduce && canUndoReady(item) && (
+            <Button size="sm" variant="outline" onClick={onUndoReady} disabled={pending} aria-busy={busyAction === 'undo-ready'}>
+              {icon('undo-ready', <Undo2 aria-hidden="true" />)}
+              Undo ready
             </Button>
           )}
           {canCancelItem(item) && (
@@ -345,11 +383,13 @@ function LineIconButton({
   label,
   onClick,
   destructive = false,
+  disabled = false,
   children,
 }: {
   label: string
   onClick: () => void
   destructive?: boolean
+  disabled?: boolean
   children: ReactNode
 }) {
   return (
@@ -360,6 +400,7 @@ function LineIconButton({
           size="icon"
           className={cn('text-muted-foreground', destructive && 'hover:bg-destructive/10 hover:text-destructive')}
           onClick={onClick}
+          disabled={disabled}
           aria-label={label}
         >
           {children}
