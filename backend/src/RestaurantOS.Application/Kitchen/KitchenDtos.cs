@@ -15,10 +15,14 @@ public record KitchenTicketItemResponse(
     string StationName,
     DateTime? FiredAt);
 
+// One round of an order. IsNew marks an add-on (round 2 and later) that nobody has started yet.
 public record KitchenTicketResponse(
     Guid OrderId,
     string OrderNumber,
     int? TableNumber,
+    int RoundNumber,
+    DateTime SentAt,
+    bool IsNew,
     DateTime FiredAt,
     IReadOnlyList<KitchenTicketItemResponse> Items);
 

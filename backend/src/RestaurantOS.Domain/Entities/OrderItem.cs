@@ -31,6 +31,10 @@ public class OrderItem : BaseEntity
     public OrderItemStatus Status { get; private set; }
     public Guid? PaymentId { get; private set; }
 
+    // Firing a held item later doesn't change these: it stays in the round it was sent with.
+    public int? RoundNumber { get; private set; }
+    public DateTime? SentAt { get; private set; }
+
     // სამზარეულოს ტაიმერებისა და სტატისტიკისთვის
     public DateTime? FiredAt { get; private set; }
     public DateTime? ReadyAt { get; private set; }
@@ -83,10 +87,13 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
-    internal void Send(bool fireNow, DateTime utcNow)
+    internal void Send(int roundNumber, bool fireNow, DateTime utcNow)
     {
         if (Status != OrderItemStatus.Draft)
             throw new DomainException("Only new items can be sent.");
+
+        RoundNumber = roundNumber;
+        SentAt = utcNow;
 
         if (fireNow)
         {

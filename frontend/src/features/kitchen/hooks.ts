@@ -68,11 +68,12 @@ function patchTickets(tickets: KitchenTicket[] | undefined, isPass: boolean, { o
   if (!tickets) return tickets
   const ids = new Set(itemIds)
   return tickets.flatMap((ticket) => {
-    if (ticket.orderId !== orderId) return [ticket]
+    // The order's other rounds are separate tickets and don't change.
+    if (ticket.orderId !== orderId || !ticket.items.some((item) => ids.has(item.id))) return [ticket]
     const items = ticket.items
       .map((item) => (ids.has(item.id) ? { ...item, status: to } : item))
       .filter((item) => isPass || item.status !== 'Ready')
-    return items.length > 0 ? [{ ...ticket, items }] : []
+    return items.length > 0 ? [{ ...ticket, isNew: false, items }] : []
   })
 }
 

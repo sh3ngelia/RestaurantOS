@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react'
 
 import type { KitchenTicket } from '@/api/kitchen'
+import { StatusChip } from '@/components/StatusChip'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
 import {
   TICKET_LATE_MINUTES,
   TICKET_WARNING_MINUTES,
   TIME_STATE_TONES,
+  addOnLabel,
   formatTimer,
   isHeldOnly,
+  isNewAddOn,
+  ticketKey,
   ticketTimeState,
   type TicketTimeState,
 } from '../rules'
@@ -33,6 +37,7 @@ interface TicketFrameProps {
 /**
  * A ticket's card: big table number, small order number and a ticking timer that changes colour
  * as it ages. A ticket with only held items has nothing cooking, so it is muted and has no timer.
+ * Later rounds carry their add-on label, highlighted until someone starts them.
  */
 export function TicketFrame({ ticket, now, badge, highlight = false, footer, children }: TicketFrameProps) {
   const onHold = isHeldOnly(ticket) || ticket.firedAt === null
@@ -40,7 +45,9 @@ export function TicketFrame({ ticket, now, badge, highlight = false, footer, chi
   const state: TicketTimeState = onHold ? 'normal' : ticketTimeState(elapsed)
   const tone = STATUS_TONE_CLASSES[TIME_STATE_TONES[state]]
   const where = ticket.tableNumber !== null ? `Table ${ticket.tableNumber}` : 'Takeaway'
-  const headingId = `ticket-${ticket.orderId}`
+  const headingId = `ticket-${ticketKey(ticket)}`
+  const addOn = addOnLabel(ticket)
+  const isNew = isNewAddOn(ticket)
 
   return (
     <article
@@ -48,13 +55,13 @@ export function TicketFrame({ ticket, now, badge, highlight = false, footer, chi
       className={cn(
         'flex flex-col overflow-hidden rounded-md border-2 transition-colors duration-150',
         onHold ? 'border-dashed border-border bg-card/50 text-muted-foreground' : 'bg-card',
-        highlight ? 'border-status-attention' : !onHold && FRAME_BORDER[state],
+        highlight || isNew ? 'border-status-attention' : !onHold && FRAME_BORDER[state],
       )}
     >
       <header
         className={cn(
           'flex items-start justify-between gap-3 border-b border-border px-4 py-3',
-          state === 'warning' && 'bg-status-attention/10',
+          (state === 'warning' || isNew) && 'bg-status-attention/10',
           state === 'late' && 'bg-status-danger/10',
         )}
       >
@@ -73,6 +80,11 @@ export function TicketFrame({ ticket, now, badge, highlight = false, footer, chi
             #{ticket.orderNumber}
             <span className="sr-only">, {where}</span>
           </p>
+          {addOn && (
+            <StatusChip tone={isNew ? 'attention' : 'neutral'} className="mt-2 h-7 px-2 text-base tabular-nums">
+              {addOn}
+            </StatusChip>
+          )}
         </div>
         <div className="flex flex-col items-end gap-1">
           {onHold || !ticket.firedAt ? (

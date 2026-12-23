@@ -356,8 +356,14 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("ReadyAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("RoundNumber")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("SeatNumber")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("StationId")
                         .HasColumnType("uuid");

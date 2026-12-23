@@ -24,13 +24,19 @@ export interface KitchenTicketItem {
 }
 
 /**
- * One order's items as the kitchen sees them, limited to the station or type asked for: never the
+ * One round of an order as the kitchen sees it, limited to the station or type asked for: never the
  * whole order. Fired items, and held ones waiting for their course.
  */
 export interface KitchenTicket {
   orderId: string
   orderNumber: string
   tableNumber: number | null
+  /** 1 for the first send. Every later send is an add-on with its own ticket. */
+  roundNumber: number
+  /** When the waiter sent the round. UTC ISO, normalised with "Z". */
+  sentAt: string
+  /** An add-on nobody has started yet. */
+  isNew: boolean
   /** When the ticket was first fired. UTC ISO, normalised with "Z"; null if nothing on it has been fired. */
   firedAt: string | null
   items: KitchenTicketItem[]
@@ -56,6 +62,7 @@ const utc = (iso: string | null | undefined) => (iso ? parseUtc(iso).toISOString
 function normalise(ticket: KitchenTicket): KitchenTicket {
   return {
     ...ticket,
+    sentAt: utc(ticket.sentAt) ?? ticket.sentAt,
     firedAt: utc(ticket.firedAt),
     items: (ticket.items ?? []).map((item) => ({ ...item, allergens: item.allergens ?? [], firedAt: utc(item.firedAt) })),
   }

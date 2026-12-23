@@ -73,7 +73,7 @@ public class DemoHistorySeeder
         Stamp(demo.Order, demo.OpenedAt, demo.EndedAt);
 
         foreach (var item in demo.Order.Items)
-            Stamp(item, demo.OpenedAt, item.ReadyAt ?? demo.EndedAt);
+            Stamp(item, item.SentAt ?? demo.OpenedAt, item.ReadyAt ?? demo.EndedAt);
 
         foreach (var payment in demo.Order.Payments)
             Stamp(payment, payment.PaidAt, null);
@@ -193,7 +193,12 @@ public class DemoHistorySeeder
         {
             var random = new Random(visit.Seed);
             var order = new Order(orderNumber, OrderType.DineIn, visit.Table.Id, visit.Waiter.Id);
-            AddItems(order, random, visit);
+            AddMeal(order, random, visit);
+
+            // Most tables look at the dessert menu only after the mains, which makes a second round.
+            var dessertsLater = random.NextDouble() < 0.6;
+            if (!dessertsLater)
+                AddDesserts(order, random, visit);
 
             var sentAt = visit.OpenedAt.AddMinutes(random.Next(4, 11));
             // Split bills take a minute per payment, so the last one still lands before the guests leave.
@@ -215,7 +220,7 @@ public class DemoHistorySeeder
             }
 
             var courses = order.Items.Where(i => i.Status == OrderItemStatus.Held).Select(i => i.Course).Distinct().Count();
-            var step = (payAt - sentAt) / (courses + 1);
+            var step = (payAt - sentAt) / (courses + (dessertsLater ? 2 : 1));
             var firedAt = sentAt;
 
             while (true)
@@ -228,41 +233,63 @@ public class DemoHistorySeeder
                 order.FireNextCourse(firedAt);
             }
 
+            if (dessertsLater && AddDesserts(order, random, visit))
+            {
+                firedAt += step;
+                order.SendRound([], firedAt);
+                if (order.Items.Any(i => i.Status == OrderItemStatus.Held))
+                    order.FireNextCourse(firedAt);
+                ServeFired(order, random, firedAt, firedAt + step);
+            }
+
             Pay(order, random, visit, payAt);
             order.Close(visit.Table.TableNumber, new Dictionary<Guid, string> { [visit.Waiter.Id] = visit.Waiter.FullName });
             return new DemoOrder(order, visit.OpenedAt, visit.EndedAt);
         }
 
-        private void AddItems(Order order, Random random, Visit visit)
+        private void AddMeal(Order order, Random random, Visit visit)
         {
-            void Add(MenuItem[] choices, Course course, int? seat)
-            {
-                if (choices.Length > 0)
-                    order.AddItem(choices[random.Next(choices.Length)], 1, course, seatNumber: seat);
-            }
-
             for (var seat = 1; seat <= visit.Guests; seat++)
             {
-                Add(_menu.Mains, Course.Course2, seat);
+                Add(order, random, _menu.Mains, seat);
 
                 var drinks = visit.Lunch ? 1 : random.Next(1, 3);
                 for (var i = 0; i < drinks; i++)
-                    Add(random.NextDouble() < (visit.Lunch ? 0.15 : 0.5) ? _menu.Wine : _menu.SoftDrinks, Course.Course2, seat);
-
-                if (!visit.Lunch && random.NextDouble() < 0.3)
-                    Add(_menu.Desserts, Course.Course3, seat);
-
-                if (random.NextDouble() < (visit.Lunch ? 0.35 : 0.25))
-                    Add(_menu.Coffee, Course.Course3, seat);
+                    Add(order, random, random.NextDouble() < (visit.Lunch ? 0.15 : 0.5) ? _menu.Wine : _menu.SoftDrinks, seat);
             }
 
             // Starters and sides are shared by the table, so no seat pays for them alone.
             var starters = visit.Lunch ? (random.NextDouble() < 0.2 ? 1 : 0) : random.NextDouble() < 0.6 ? (visit.Guests + 1) / 2 : 0;
             for (var i = 0; i < starters; i++)
-                Add(_menu.Starters, Course.Course1, null);
+                Add(order, random, _menu.Starters, null);
 
             if (random.NextDouble() < (visit.Lunch ? 0.2 : 0.35))
-                Add(_menu.Sides, Course.Course2, null);
+                Add(order, random, _menu.Sides, null);
+        }
+
+        private bool AddDesserts(Order order, Random random, Visit visit)
+        {
+            var before = order.Items.Count;
+
+            for (var seat = 1; seat <= visit.Guests; seat++)
+            {
+                if (!visit.Lunch && random.NextDouble() < 0.3)
+                    Add(order, random, _menu.Desserts, seat);
+
+                if (random.NextDouble() < (visit.Lunch ? 0.35 : 0.25))
+                    Add(order, random, _menu.Coffee, seat, Course.Course3);
+            }
+
+            return order.Items.Count > before;
+        }
+
+        private static void Add(Order order, Random random, MenuItem[] choices, int? seat, Course? course = null)
+        {
+            if (choices.Length == 0)
+                return;
+
+            var choice = choices[random.Next(choices.Length)];
+            order.AddItem(choice, 1, course ?? choice.Category.DefaultCourse, seatNumber: seat);
         }
 
         private void ServeFired(Order order, Random random, DateTime firedAt, DateTime servedBy)

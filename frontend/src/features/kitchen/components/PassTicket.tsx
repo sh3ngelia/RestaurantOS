@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { notifyOrderError, useOrder } from '@/features/orders/hooks'
 import { courseLabel, lastCourseReady } from '@/features/orders/rules'
 import { useFireNext } from '../hooks'
-import { groupByCourse, nextHeldCourse, readyCourses, splitHeld } from '../rules'
+import { groupByCourse, readyCourses, splitHeld } from '../rules'
 import { HeldItems } from './HeldItems'
 import { KitchenItem } from './KitchenItem'
 import { TicketFrame } from './TicketFrame'
@@ -19,19 +19,21 @@ interface PassTicketProps {
   canMarkReady: boolean
   /** Kitchen and Manager may fire the next held course. */
   canFire: boolean
+  /** The order's next held course; it may be on the ticket of another round. */
+  nextCourse: Course | null
   inFlight: ReadonlySet<string>
   onReady: (itemIds: string[]) => void
 }
 
 /**
- * One order on the pass: every fired item with its station and status, which courses can go,
+ * One round of an order on the pass: every fired item with its station and status, which courses can go,
  * and the held courses still to fire, with how long ago the course before them was ready.
  */
-export function PassTicket({ ticket, now, canMarkReady, canFire, inFlight, onReady }: PassTicketProps) {
+export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inFlight, onReady }: PassTicketProps) {
   const { active, held } = splitHeld(ticket)
   const goes = readyCourses(ticket)
   const ready = new Set(goes)
-  const heldCourse = nextHeldCourse(ticket)
+  const heldCourse = held.some((item) => item.course === nextCourse) ? nextCourse : null
 
   return (
     <TicketFrame

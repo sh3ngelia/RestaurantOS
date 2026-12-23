@@ -109,34 +109,43 @@ public class KitchenService : IKitchenService
         var tableNumbers = tables.ToDictionary(t => t.Id, t => t.TableNumber);
 
         return orders
-            .Select(order => ToTicket(order, stationId, stationType, statuses, tableNumbers))
-            .Where(ticket => ticket.Items.Count > 0)
+            .SelectMany(order => order.Items
+                .Where(i => i.RoundNumber is not null &&
+                            (stationId is null || i.StationId == stationId) &&
+                            (stationType is null || i.StationType == stationType))
+                .GroupBy(i => i.RoundNumber!.Value)
+                .Where(round => round.Any(i => statuses.Contains(i.Status)))
+                .Select(round => ToTicket(order, round.Key, round.ToList(), statuses, tableNumbers)))
             .OrderBy(ticket => ticket.FiredAt)
             .ToList();
     }
 
     private static KitchenTicketResponse ToTicket(
         Order order,
-        Guid? stationId,
-        PreparationStation? stationType,
+        int roundNumber,
+        IReadOnlyList<OrderItem> round,
         OrderItemStatus[] statuses,
         Dictionary<Guid, int> tableNumbers)
     {
-        var items = order.Items
-            .Where(i => statuses.Contains(i.Status) &&
-                        (stationId is null || i.StationId == stationId) &&
-                        (stationType is null || i.StationType == stationType))
+        var items = round
+            .Where(i => statuses.Contains(i.Status))
             .OrderBy(i => i.Course)
             .ThenBy(i => i.FiredAt)
             .ToList();
 
+        // Checked on the whole round: a station's ticket no longer shows the items it has finished.
+        var started = round.Any(i => i.Status is OrderItemStatus.InProgress or OrderItemStatus.Ready or OrderItemStatus.Served);
+        var sentAt = round.Min(i => i.SentAt) ?? order.CreatedAt;
         int? tableNumber = order.TableId is { } id && tableNumbers.TryGetValue(id, out var n) ? n : null;
 
         return new KitchenTicketResponse(
             order.Id,
             order.OrderNumber,
             tableNumber,
-            items.Min(i => i.FiredAt) ?? order.CreatedAt,
+            roundNumber,
+            sentAt,
+            roundNumber > 1 && !started,
+            items.Min(i => i.FiredAt) ?? sentAt,
             items.Select(i => new KitchenTicketItemResponse(
                 i.Id,
                 i.MenuItemName,

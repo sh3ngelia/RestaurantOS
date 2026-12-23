@@ -59,11 +59,22 @@ export function toTimeValue(date: Date): string {
 }
 
 const timeFormatter = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const restaurantTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'Europe/Berlin',
+})
 const dayFormatter = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 const shortDayFormatter = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 
 export function formatTime(date: Date): string {
   return timeFormatter.format(date)
+}
+
+/** "HH:mm" on the restaurant's clock (Berlin), whatever time zone the screen is set to. */
+export function formatRestaurantTime(date: Date): string {
+  return restaurantTimeFormatter.format(date)
 }
 
 export function formatDay(key: string): string {

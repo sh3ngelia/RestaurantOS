@@ -2,6 +2,7 @@ import type { KitchenTicket, KitchenTicketItem, KitchenView } from '@/api/kitche
 import type { StationType } from '@/api/stations'
 import { COURSES, type Course } from '@/api/orders'
 import type { Role } from '@/config/roles'
+import { formatRestaurantTime } from '@/lib/dates'
 import type { StatusTone } from '@/lib/status-tones'
 
 // ── Ticket timing ────────────────────────────────────────────────────────────
@@ -75,14 +76,27 @@ export function splitHeld(ticket: KitchenTicket) {
 /** Nothing on the ticket has been fired yet: shown muted, after the tickets being cooked. */
 export const isHeldOnly = (ticket: KitchenTicket) => ticket.items.length > 0 && ticket.items.every(isHeld)
 
-/** Tickets being cooked first (oldest first, as the API sends them), then tickets only on hold. */
+/** An add-on waiting for someone to start it. One with only held items can't be started, so it waits with the others. */
+export const isNewAddOn = (ticket: KitchenTicket) => ticket.isNew && !isHeldOnly(ticket)
+
+/** New add-ons first, then tickets being cooked, then tickets only on hold; oldest first in each, as the API sends them. */
 export function orderForDisplay(tickets: readonly KitchenTicket[]) {
-  return [...tickets.filter((t) => !isHeldOnly(t)), ...tickets.filter(isHeldOnly)]
+  const rank = (ticket: KitchenTicket) => (isNewAddOn(ticket) ? 0 : isHeldOnly(ticket) ? 2 : 1)
+  return [...tickets].sort((a, b) => rank(a) - rank(b))
 }
 
-/** The course fire-next would send: the lowest one with held items. Mirrors the API. */
-export function nextHeldCourse(ticket: KitchenTicket): Course | null {
-  const held = ticket.items.filter(isHeld).map((i) => i.course)
+/** An order has one ticket per round, so its id alone doesn't identify a ticket. */
+export const ticketKey = (ticket: KitchenTicket) => `${ticket.orderId}-${ticket.roundNumber}`
+
+/** "Add-on #2 · 19:42", or null for the first round. */
+export function addOnLabel(ticket: KitchenTicket) {
+  if (ticket.roundNumber === 1) return null
+  return `Add-on #${ticket.roundNumber} · ${formatRestaurantTime(new Date(ticket.sentAt))}`
+}
+
+/** The course fire-next would send for an order: the lowest held one across all its rounds. Mirrors the API. */
+export function nextHeldCourse(tickets: readonly KitchenTicket[], orderId: string): Course | null {
+  const held = tickets.filter((t) => t.orderId === orderId).flatMap((t) => t.items.filter(isHeld).map((i) => i.course))
   return COURSES.find((course) => held.includes(course)) ?? null
 }
 

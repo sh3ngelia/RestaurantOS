@@ -127,10 +127,12 @@ public class Order : BaseEntity
         if (CurrentCourse is null && kitchenDrafts.Count > 0)
             CurrentCourse = kitchenDrafts.Min(i => i.Course);
 
+        var roundNumber = (_items.Max(i => i.RoundNumber) ?? 0) + 1;
+
         foreach (var item in drafts)
         {
             var fireNow = item.FiresImmediately || item.Course <= CurrentCourse;
-            item.Send(fireNow, utcNow);
+            item.Send(roundNumber, fireNow, utcNow);
         }
 
         MarkAsUpdated();

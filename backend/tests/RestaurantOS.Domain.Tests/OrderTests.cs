@@ -143,6 +143,44 @@ public class OrderTests
     }
 
     [Fact]
+    public void SendRound_SecondSend_IsRoundTwoWithItsOwnTime()
+    {
+        var order = OrderWith(30m);
+        var first = order.Items.Single();
+        order.SendRound([], Now);
+        var second = order.AddItem(Dish("Fries", 4.50m, Kitchen()), 1, Course.Course2);
+
+        order.SendRound([], Now.AddMinutes(25));
+
+        Assert.Equal((1, Now), (first.RoundNumber, first.SentAt));
+        Assert.Equal((2, Now.AddMinutes(25)), (second.RoundNumber, second.SentAt));
+    }
+
+    [Fact]
+    public void AddItem_NotSentYet_HasNoRound()
+    {
+        var order = OrderWith(30m);
+
+        Assert.Null(order.Items.Single().RoundNumber);
+    }
+
+    [Fact]
+    public void FireNextCourse_HeldItem_StaysInItsRound()
+    {
+        var order = DineInOrder();
+        var kitchen = Kitchen();
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
+        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        order.SendRound([], Now);
+        order.AddItem(Dish("Fries", 4.50m, kitchen), 1, Course.Course1);
+        order.SendRound([], Now.AddMinutes(5));
+
+        order.FireNextCourse(Now.AddMinutes(20));
+
+        Assert.Equal((1, Now), (main.RoundNumber, main.SentAt));
+    }
+
+    [Fact]
     public void SendRound_ItemSoldOutAfterAdding_Throws()
     {
         var order = DineInOrder();

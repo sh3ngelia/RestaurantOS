@@ -19,7 +19,16 @@ import { AllDayPanel } from './components/AllDayPanel'
 import { PassTicket } from './components/PassTicket'
 import { StationTicket } from './components/StationTicket'
 import { useActiveStations, useAdvanceItems, useItemsInFlight, useKitchenTickets, type AdvanceItems } from './hooks'
-import { allDay, canFireFromPass, canMarkReadyOnPass, isHeldOnly, orderForDisplay, showsAllDay } from './rules'
+import {
+  allDay,
+  canFireFromPass,
+  canMarkReadyOnPass,
+  isHeldOnly,
+  nextHeldCourse,
+  orderForDisplay,
+  showsAllDay,
+  ticketKey,
+} from './rules'
 import {
   choiceLabel,
   choiceOptions,
@@ -90,7 +99,6 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
     advance.mutate({ orderId: ticket.orderId, ...change }, { onError: (error) => notifyOrderError(error, failure) })
   }
 
-  // Tickets being cooked first, oldest first; tickets with only held items after them.
   const list = useMemo(() => orderForDisplay(tickets.data ?? []), [tickets.data])
   const lines = useMemo(() => allDay(list), [list])
   const onHold = list.filter(isHeldOnly).length
@@ -98,15 +106,16 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
   const choiceCount = options.stations.length + options.overviews.length
 
   const ticketList = (
-    <ul aria-label={`Tickets at ${label}, oldest first`} className={TICKET_GRID}>
+    <ul aria-label={`Tickets at ${label}, new add-ons and then oldest first`} className={TICKET_GRID}>
       {list.map((ticket) => (
-        <li key={ticket.orderId}>
+        <li key={ticketKey(ticket)}>
           {view?.kind === 'pass' ? (
             <PassTicket
               ticket={ticket}
               now={now}
               canMarkReady={canMarkReadyOnPass(role, passType)}
               canFire={canFireFromPass(role, passType)}
+              nextCourse={nextHeldCourse(list, ticket.orderId)}
               inFlight={inFlight}
               onReady={(itemIds) => run(ticket, { itemIds, to: 'Ready' })}
             />
