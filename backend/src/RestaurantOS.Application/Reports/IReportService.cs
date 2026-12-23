@@ -8,5 +8,13 @@ public interface IReportService
         IReadOnlyCollection<Guid>? worked,
         CancellationToken cancellationToken = default);
 
+    // Only managers may save amounts that differ from the calculated proposal.
+    Task<TipDistributionResponse> SaveTipDistributionAsync(
+        DateOnly date,
+        SaveTipDistributionRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task ReopenTipDistributionAsync(DateOnly date, CancellationToken cancellationToken = default);
+
     Task<DaySummaryResponse> GetTodaySummaryAsync(CancellationToken cancellationToken = default);
 }

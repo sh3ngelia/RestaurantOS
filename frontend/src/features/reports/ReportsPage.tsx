@@ -14,13 +14,12 @@ import { DayNav } from '@/features/reservations/components/DayNav'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { formatDay, isDayKey, todayKey } from '@/lib/dates'
 import { formatPrice } from '@/lib/format'
-import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
-import { cn } from '@/lib/utils'
 import { ChecksSection } from './components/ChecksSection'
 import { Section } from './components/Section'
+import { TipDistributionSection } from './components/TipDistributionSection'
 import { useDailyReport } from './hooks'
 import { td, tdNumber, th, thNumber } from './table'
-import { TIP_GROUP_LABELS, membersByGroup, withNobodyTicked } from './tips'
+import { withNobodyTicked } from './tips'
 
 /** The accountant's day: sales, VAT, payments, tips and how the tips are shared. */
 export function ReportsPage() {
@@ -79,7 +78,7 @@ export function ReportsPage() {
     body = (
       <ReportBody
         report={report}
-        distribution={nobodyTicked ? withNobodyTicked(report.tipDistribution) : report.tipDistribution}
+        distribution={nobodyTicked && !report.tipDistribution.saved ? withNobodyTicked(report.tipDistribution) : report.tipDistribution}
         worked={worked}
         refreshing={query.isPlaceholderData}
         onWorkedChange={(next) => setTicks({ day: dayKey, worked: next })}
@@ -122,15 +121,7 @@ interface ReportBodyProps {
 
 function ReportBody({ report, distribution, worked, refreshing, onWorkedChange }: ReportBodyProps) {
   const [receipt, setReceipt] = useState<{ orderId: string | null; open: boolean }>({ orderId: null, open: false })
-  const ticked = new Set(worked ?? distribution.staff.filter((s) => s.worked).map((s) => s.userId))
   const vatTotal = report.vat.reduce((sum, line) => sum + line.vat, 0)
-
-  function toggle(userId: string) {
-    const next = new Set(ticked)
-    if (next.has(userId)) next.delete(userId)
-    else next.add(userId)
-    onWorkedChange([...next])
-  }
 
   return (
     <div className="space-y-4">
@@ -242,62 +233,14 @@ function ReportBody({ report, distribution, worked, refreshing, onWorkedChange }
         )}
       </Section>
 
-      <Section
-        title="Tip distribution"
-        description="Tick who worked. The tips are split by group share, then equally inside each group."
-        actions={
-          worked !== null && (
-            <Button variant="ghost" size="sm" onClick={() => onWorkedChange(null)}>
-              Tick who took payments
-            </Button>
-          )
-        }
-      >
-        <div aria-busy={refreshing} className={cn('space-y-4 transition-opacity duration-150', refreshing && 'opacity-60')}>
-          <ul className="grid gap-2 sm:grid-cols-3">
-            {distribution.groups.map((group) => (
-              <li key={group.group} className="rounded-md border border-border p-3">
-                <p className="text-[13px] text-muted-foreground">
-                  {TIP_GROUP_LABELS[group.group].title} · {group.sharePercent}%
-                </p>
-                <p className="mt-1 text-lg leading-none font-semibold tabular-nums">{formatPrice(group.amount)}</p>
-              </li>
-            ))}
-          </ul>
-
-          {distribution.undistributed > 0 && (
-            <p className={cn('rounded-md border px-3 py-2 text-sm', STATUS_TONE_CLASSES.warning.surface)}>
-              {formatPrice(distribution.undistributed)} is not shared out yet. Tick who worked.
-            </p>
-          )}
-
-          <div className="grid gap-4 md:grid-cols-3">
-            {membersByGroup(distribution.staff).map(({ group, members }) => (
-              <fieldset key={group}>
-                <legend className="mb-1 text-xs font-medium text-muted-foreground">{TIP_GROUP_LABELS[group].who}</legend>
-                <ul className="divide-y divide-border">
-                  {members.map((member) => (
-                    <li key={member.userId}>
-                      <label className="touch-target flex cursor-pointer items-center gap-3 py-2 text-sm">
-                        <input
-                          type="checkbox"
-                          className="size-4 shrink-0 accent-foreground"
-                          checked={ticked.has(member.userId)}
-                          onChange={() => toggle(member.userId)}
-                        />
-                        <span className="min-w-0 flex-1 truncate">{member.fullName}</span>
-                        <span className={cn('tabular-nums', member.amount === 0 && 'text-muted-foreground')}>
-                          {formatPrice(member.amount)}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
-            ))}
-          </div>
-        </div>
-      </Section>
+      <TipDistributionSection
+        key={report.date}
+        day={report.date}
+        distribution={distribution}
+        worked={worked}
+        refreshing={refreshing}
+        onWorkedChange={onWorkedChange}
+      />
 
       <ChecksSection checks={report.checks} onOpen={(check) => setReceipt({ orderId: check.orderId, open: true })} />
       <ReceiptDialog

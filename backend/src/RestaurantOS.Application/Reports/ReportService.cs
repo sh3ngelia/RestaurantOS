@@ -1,4 +1,6 @@
-﻿using RestaurantOS.Application.Common;
+﻿using FluentValidation;
+using RestaurantOS.Application.Common;
+using RestaurantOS.Application.Common.Exceptions;
 using RestaurantOS.Application.Common.Interfaces;
 using RestaurantOS.Domain.Entities;
 using RestaurantOS.Domain.Enums;
@@ -10,23 +12,32 @@ public class ReportService : IReportService
     private readonly IOrderRepository _orderRepository;
     private readonly IUserRepository _userRepository;
     private readonly ITipPoolRepository _tipPoolRepository;
+    private readonly ITipDistributionRepository _tipDistributionRepository;
     private readonly ITableRepository _tableRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUser;
+    private readonly IValidator<SaveTipDistributionRequest> _saveTipsValidator;
     private readonly TimeProvider _timeProvider;
 
     public ReportService(
         IOrderRepository orderRepository,
         IUserRepository userRepository,
         ITipPoolRepository tipPoolRepository,
+        ITipDistributionRepository tipDistributionRepository,
         ITableRepository tableRepository,
+        IUnitOfWork unitOfWork,
         ICurrentUserService currentUser,
+        IValidator<SaveTipDistributionRequest> saveTipsValidator,
         TimeProvider timeProvider)
     {
         _orderRepository = orderRepository;
         _userRepository = userRepository;
         _tipPoolRepository = tipPoolRepository;
+        _tipDistributionRepository = tipDistributionRepository;
         _tableRepository = tableRepository;
+        _unitOfWork = unitOfWork;
         _currentUser = currentUser;
+        _saveTipsValidator = saveTipsValidator;
         _timeProvider = timeProvider;
     }
 
@@ -42,6 +53,7 @@ public class ReportService : IReportService
         var cancelled = await _orderRepository.GetCancelledAsync(fromUtc, toUtc, cancellationToken);
         var users = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id);
         var pool = await _tipPoolRepository.GetAsync(cancellationToken);
+        var savedTips = await _tipDistributionRepository.GetByDateAsync(day, cancellationToken);
         var tableNumbers = (await _tableRepository.GetAllAsync(cancellationToken)).ToDictionary(t => t.Id, t => t.TableNumber);
 
         var vat = SumVat(settled);
@@ -70,7 +82,9 @@ public class ReportService : IReportService
             .ToList();
 
         var tookPayments = payments.Select(p => p.ReceivedByUserId).ToHashSet();
-        var distribution = DistributeTips(pool, tipTotal, users.Values, tookPayments, worked?.ToHashSet() ?? tookPayments);
+        var distribution = savedTips is not null
+            ? ToResponse(savedTips, tipTotal)
+            : DistributeTips(pool, tipTotal, users.Values, tookPayments, worked?.ToHashSet() ?? tookPayments);
 
         return new DailyReportResponse(
             day,
@@ -86,6 +100,60 @@ public class ReportService : IReportService
             Losses(cancelled.Where(o => o.VoidReason is null)),
             Losses(cancelled.Where(o => o.VoidReason is not null)),
             ListChecks(settled, cancelled, users, tableNumbers));
+    }
+
+    public async Task<TipDistributionResponse> SaveTipDistributionAsync(
+        DateOnly date,
+        SaveTipDistributionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await _saveTipsValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        if (await _tipDistributionRepository.GetByDateAsync(date, cancellationToken) is not null)
+            throw new ConflictException("The tips of this day are already saved. A manager can reopen the day.");
+
+        var (fromUtc, toUtc) = DayWindow(date);
+        var settled = await _orderRepository.GetSettledAsync(fromUtc, toUtc, cancellationToken);
+        var users = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id);
+        var pool = await _tipPoolRepository.GetAsync(cancellationToken);
+
+        var savedBy = _currentUser.UserId is { } userId && users.TryGetValue(userId, out var user)
+            ? user
+            : throw new AuthenticationFailedException("Unknown user.");
+
+        // In the order of the proposal, because the first person in a group takes its leftover cents.
+        var staff = request.Staff
+            .Select(s => ToStaffTip(s, users))
+            .OrderBy(s => s.Group)
+            .ThenBy(s => s.FullName)
+            .ThenBy(s => s.UserId)
+            .ToList();
+
+        var distribution = new TipDistribution(
+            date,
+            settled.Sum(o => o.TipAmount),
+            pool,
+            staff,
+            savedBy.Id,
+            savedBy.FullName,
+            _timeProvider.GetUtcNow().UtcDateTime);
+
+        if (distribution.HasManualEdits && !_currentUser.IsInRole(UserRole.Manager))
+            throw new ForbiddenException("Only managers can change tip amounts by hand.");
+
+        _tipDistributionRepository.Add(distribution);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ToResponse(distribution, distribution.Total);
+    }
+
+    public async Task ReopenTipDistributionAsync(DateOnly date, CancellationToken cancellationToken = default)
+    {
+        var distribution = await _tipDistributionRepository.GetByDateAsync(date, cancellationToken)
+            ?? throw new ConflictException("The tips of this day are not saved, so there is nothing to reopen.");
+
+        distribution.Reopen();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<DaySummaryResponse> GetTodaySummaryAsync(CancellationToken cancellationToken = default)
@@ -180,6 +248,7 @@ public class ReportService : IReportService
             .Where(m => m.Group is not null && (m.User.IsActive || tookPayments.Contains(m.User.Id)))
             .OrderBy(m => m.Group)
             .ThenBy(m => m.User.FullName)
+            .ThenBy(m => m.User.Id)
             .ToList();
 
         var shares = pool
@@ -197,12 +266,31 @@ public class ReportService : IReportService
             .Select(m => new TipPoolMember(
                 m.User.Id,
                 m.User.FullName,
-                m.User.Role,
                 m.Group!.Value,
                 worked.Contains(m.User.Id),
-                shares.GetValueOrDefault(m.User.Id)))
+                shares.GetValueOrDefault(m.User.Id),
+                EditedByHand: false))
             .ToList();
 
-        return new TipDistributionResponse(tipTotal, tipTotal - shares.Values.Sum(), groups, staff);
+        return new TipDistributionResponse(tipTotal, tipTotal - shares.Values.Sum(), groups, staff, Saved: null);
     }
+
+    private static StaffTip ToStaffTip(TipAmountRequest request, Dictionary<Guid, User> users) =>
+        users.GetValueOrDefault(request.UserId) is { } user && TipPool.GroupOf(user.Role) is { } group
+            ? new StaffTip(user.Id, user.FullName, group, request.Amount)
+            : throw new NotFoundException("Tip pool member", request.UserId);
+
+    private static TipDistributionResponse ToResponse(TipDistribution saved, decimal tipTotal) =>
+        new(
+            tipTotal,
+            tipTotal - saved.Total,
+            Enum.GetValues<TipGroup>()
+                .Select(g => new TipGroupTotal(g, null, saved.Lines.Where(l => l.Group == g).Sum(l => l.Amount)))
+                .ToList(),
+            saved.Lines
+                .OrderBy(l => l.Group)
+                .ThenBy(l => l.FullName)
+                .Select(l => new TipPoolMember(l.UserId, l.FullName, l.Group, Worked: true, l.Amount, l.EditedByHand))
+                .ToList(),
+            new TipDistributionSave(saved.SavedByName, RestaurantClock.ToLocal(saved.SavedAt)));
 }

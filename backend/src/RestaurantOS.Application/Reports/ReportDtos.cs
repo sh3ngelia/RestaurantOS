@@ -24,15 +24,26 @@ public record PaymentMethodTotal(PaymentMethod Method, int Count, decimal Amount
 // What each person took in: the cash they hand over includes the cash tips.
 public record StaffTakings(Guid UserId, string FullName, UserRole Role, int Payments, decimal Cash, decimal Card, decimal Tips);
 
+// Saved is null while this is only the calculated proposal. Undistributed on a saved day means tips came in later.
 public record TipDistributionResponse(
     decimal Total,
     decimal Undistributed,
     IReadOnlyList<TipGroupTotal> Groups,
-    IReadOnlyList<TipPoolMember> Staff);
+    IReadOnlyList<TipPoolMember> Staff,
+    TipDistributionSave? Saved);
 
-public record TipGroupTotal(TipGroup Group, int SharePercent, decimal Amount);
+// SavedAt is restaurant time.
+public record TipDistributionSave(string SavedBy, DateTime SavedAt);
 
-public record TipPoolMember(Guid UserId, string FullName, UserRole Role, TipGroup Group, bool Worked, decimal Amount);
+// No percentage on a saved day: amounts may be edited by hand, and the shares can change afterwards.
+public record TipGroupTotal(TipGroup Group, int? SharePercent, decimal Amount);
+
+public record TipPoolMember(Guid UserId, string FullName, TipGroup Group, bool Worked, decimal Amount, bool EditedByHand);
+
+// Everyone who worked, with the amount shown on the page.
+public record SaveTipDistributionRequest(IReadOnlyList<TipAmountRequest> Staff);
+
+public record TipAmountRequest(Guid UserId, decimal Amount);
 
 public record OrderLosses(int Count, decimal Value);
 

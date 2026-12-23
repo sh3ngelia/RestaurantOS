@@ -29,7 +29,7 @@ public class DemoTests : ApiTestBase
     };
 
     // Today's part of the order history grows with the time of day, so these are checked by date instead.
-    private static readonly string[] HistoryTables = ["Orders", "OrderItems", "Payments"];
+    private static readonly string[] HistoryTables = ["Orders", "OrderItems", "Payments", "TipDistributions", "TipDistributionLines"];
 
     public DemoTests(ApiFactory factory) : base(factory)
     {
@@ -100,6 +100,26 @@ public class DemoTests : ApiTestBase
         Assert.True(open.ClosedOrders > 0);
         Assert.NotEmpty(open.Vat);
         Assert.Equal(0, monday.ClosedOrders);
+    }
+
+    [Fact]
+    public async Task DailyReport_AfterDemoReset_SomePastDaysHaveSavedTips()
+    {
+        var manager = await LoginAsync(Factory.Demo, Manager);
+        var today = DateOnly.FromDateTime(RestaurantClock.Today(TimeProvider.System));
+
+        var saved = new List<TipDistributionResponse>();
+        foreach (var daysAgo in Enumerable.Range(1, 7))
+        {
+            var report = await DailyReportAsync(manager, today.AddDays(-daysAgo));
+            if (report.TipDistribution.Saved is not null)
+                saved.Add(report.TipDistribution);
+        }
+
+        Assert.InRange(saved.Count, 3, 5);
+        Assert.All(saved, tips => Assert.Equal(0m, tips.Undistributed));
+        Assert.Contains(saved, tips => tips.Staff.Any(s => s.EditedByHand));
+        Assert.Contains(saved, tips => tips.Staff.All(s => !s.EditedByHand));
     }
 
     [Theory]

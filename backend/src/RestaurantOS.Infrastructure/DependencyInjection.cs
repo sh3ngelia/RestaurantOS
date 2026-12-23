@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderRepository, OrderRepository>();
 
         services.AddScoped<ITipPoolRepository, TipPoolRepository>();
+        services.AddScoped<ITipDistributionRepository, TipDistributionRepository>();
 
         services.AddSingleton(configuration.GetSection(RestaurantInfo.SectionName).Get<RestaurantInfo>() ?? new RestaurantInfo());
 

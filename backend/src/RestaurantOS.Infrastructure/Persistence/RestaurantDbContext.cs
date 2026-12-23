@@ -24,6 +24,7 @@ public class RestaurantDbContext : DbContext, IUnitOfWork
     public DbSet<Shift> Shifts => Set<Shift>();
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<TipPool> TipPools => Set<TipPool>();
+    public DbSet<TipDistribution> TipDistributions => Set<TipDistribution>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

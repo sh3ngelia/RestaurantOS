@@ -35,25 +35,39 @@ export interface StaffTakings {
 
 export interface TipGroupTotal {
   group: TipGroup
-  sharePercent: number
+  /** Null on a saved day. */
+  sharePercent: number | null
   amount: number
 }
 
 export interface TipPoolMember {
   userId: string
   fullName: string
-  role: Role
   group: TipGroup
   worked: boolean
   amount: number
+  editedByHand: boolean
+}
+
+export interface TipDistributionSave {
+  savedBy: string
+  /** Restaurant (Berlin) wall-clock time, without an offset. */
+  savedAt: string
 }
 
 export interface TipDistribution {
   total: number
-  /** Left over only when nobody in any group was ticked. */
+  /** Left over when nobody was ticked, or when tips came in after the day was saved. */
   undistributed: number
   groups: TipGroupTotal[]
   staff: TipPoolMember[]
+  /** Null while this is only the calculated proposal. */
+  saved: TipDistributionSave | null
+}
+
+export interface TipAmount {
+  userId: string
+  amount: number
 }
 
 export interface OrderLosses {
@@ -122,6 +136,9 @@ function dailyQuery(date: string, worked: readonly string[] | null) {
 export const reportsApi = {
   daily: (date: string, worked: readonly string[] | null, signal?: AbortSignal) =>
     apiRequest<DailyReport>(`${BASE}/daily?${dailyQuery(date, worked)}`, { signal }),
+  saveTips: (date: string, staff: readonly TipAmount[]) =>
+    apiRequest<TipDistribution>(`${BASE}/daily/${date}/tips`, { method: 'POST', body: { staff } }),
+  reopenTips: (date: string) => apiRequest<void>(`${BASE}/daily/${date}/tips/reopen`, { method: 'POST' }),
   today: (signal?: AbortSignal) => apiRequest<DaySummary>(`${BASE}/today`, { signal }),
   tipShares: (signal?: AbortSignal) => apiRequest<TipShares>(TIP_POOL, { signal }),
   updateTipShares: (input: TipShares) => apiRequest<TipShares>(TIP_POOL, { method: 'PUT', body: input }),

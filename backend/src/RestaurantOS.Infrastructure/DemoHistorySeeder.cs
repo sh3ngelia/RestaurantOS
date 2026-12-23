@@ -11,6 +11,10 @@ public class DemoHistorySeeder
 {
     public const int Days = 30;
 
+    // Counted back from today. Yesterday and today are left open, so there is a day to try it on.
+    private const int FirstDayWithSavedTips = 2;
+    private const int LastDayWithSavedTips = 6;
+
     private static readonly string[] VoidReasons =
     [
         "Guests left before the food came",
@@ -38,6 +42,8 @@ public class DemoHistorySeeder
             .OrderBy(i => i.Name)
             .ToListAsync(cancellationToken);
         var tables = await _context.Tables.OrderBy(t => t.TableNumber).ToListAsync(cancellationToken);
+        var staff = await _context.Users.Where(u => u.IsActive).ToListAsync(cancellationToken);
+        var tipPool = await _context.TipPools.SingleAsync(cancellationToken);
 
         if (waiters.Count == 0 || menuItems.Count == 0 || tables.Count == 0)
             return 0;
@@ -56,6 +62,9 @@ public class DemoHistorySeeder
 
             foreach (var order in orders)
                 Add(order);
+
+            if (daysAgo is >= FirstDayWithSavedTips and <= LastDayWithSavedTips)
+                SaveTips(today.AddDays(-daysAgo), orders, tipPool, staff, editedByManager: daysAgo % 2 == 0);
 
             await _context.SaveChangesAsync(cancellationToken);
             // Saved days are never touched again, so change detection should not keep scanning them.
@@ -77,6 +86,39 @@ public class DemoHistorySeeder
 
         foreach (var payment in demo.Order.Payments)
             Stamp(payment, payment.PaidAt, null);
+    }
+
+    private void SaveTips(DateTime day, List<DemoOrder> orders, TipPool pool, List<User> staff, bool editedByManager)
+    {
+        var total = orders.Sum(o => o.Order.TipAmount);
+        var savedBy = staff.FirstOrDefault(u => u.Role == (editedByManager ? UserRole.Manager : UserRole.Accountant));
+        if (total == 0 || savedBy is null)
+            return;
+
+        // The order of the report's own proposal, so only the amounts moved below count as edited.
+        var members = staff
+            .Where(u => TipPool.GroupOf(u.Role) is not null)
+            .OrderBy(u => TipPool.GroupOf(u.Role))
+            .ThenBy(u => u.FullName)
+            .ToDictionary(u => u.Id);
+        var tips = pool
+            .Split(total, members.Values.Select(u => new TipRecipient(u.Id, TipPool.GroupOf(u.Role)!.Value)).ToList())
+            .Select(s => new StaffTip(s.UserId, members[s.UserId].FullName, s.Group, s.Amount))
+            .ToList();
+
+        if (editedByManager && tips.Count > 1 && tips[0].Amount >= 5m)
+        {
+            tips[0] = tips[0] with { Amount = tips[0].Amount - 5m };
+            tips[^1] = tips[^1] with { Amount = tips[^1].Amount + 5m };
+        }
+
+        var savedAt = RestaurantClock.ToUtc(day.AddDays(1).AddHours(10));
+        var distribution = new TipDistribution(DateOnly.FromDateTime(day), total, pool, tips, savedBy.Id, savedBy.FullName, savedAt);
+
+        _context.TipDistributions.Add(distribution);
+        Stamp(distribution, savedAt, null);
+        foreach (var line in distribution.Lines)
+            Stamp(line, savedAt, null);
     }
 
     // BaseEntity stamps the real clock. Order numbers and the report read these, so history needs its own times.

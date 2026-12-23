@@ -25,6 +25,19 @@ public class ReportsController : ControllerBase
     public async Task<ActionResult<DailyReportResponse>> GetDaily([FromQuery] DateOnly? date, [FromQuery] Guid[] worked, CancellationToken ct) =>
         Ok(await _reportService.GetDailyAsync(date, Request.Query.ContainsKey("worked") ? worked : null, ct));
 
+    [HttpPost("daily/{date}/tips")]
+    [Authorize(Roles = ReportRoles)]
+    public async Task<ActionResult<TipDistributionResponse>> SaveTips(DateOnly date, SaveTipDistributionRequest request, CancellationToken ct) =>
+        Ok(await _reportService.SaveTipDistributionAsync(date, request, ct));
+
+    [HttpPost("daily/{date}/tips/reopen")]
+    [Authorize(Roles = nameof(UserRole.Manager))]
+    public async Task<IActionResult> ReopenTips(DateOnly date, CancellationToken ct)
+    {
+        await _reportService.ReopenTipDistributionAsync(date, ct);
+        return NoContent();
+    }
+
     [HttpGet("today")]
     [Authorize(Roles = SummaryRoles)]
     public async Task<ActionResult<DaySummaryResponse>> GetTodaySummary(CancellationToken ct) =>
