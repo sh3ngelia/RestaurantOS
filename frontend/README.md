@@ -63,7 +63,7 @@ src/
 │   ├── kitchen/          Kitchen Display: page, ticket rules, pins, station choice, optimistic hooks, full screen
 │   │   └── components/   Ticket frame + timer, station ticket, pass ticket, item line with allergens
 │   ├── orders/           Orders module: overview, order screen, domain rules, hooks, permissions
-│   │   └── components/   Table cards, menu browser, quick-add sheet, ticket, status chips
+│   │   └── components/   Table cards, menu browser, item sheet with options, ticket, status chips
 │   ├── reservations/     Reservations module: day page, status + timing model, hooks, validation, summaries
 │   │   └── components/   Day nav, hour timeline, row + actions, new/edit/reschedule dialogs, pickers
 │   ├── menu/             Menu module: page, query/mutation hooks, validation, permissions
@@ -274,7 +274,9 @@ Two panes on tablets and desktops (menu left, ticket right). On phones a Menu / 
 **Menu pane.**
 - **Browsing:** category tabs and accent-insensitive search.
 - **Item cards** show price, the station's type icon (kitchen or bar) and allergens. 86'd items stay visible but disabled, marked "86'd".
-- **Quick-add sheet:** tapping an item opens a sheet with a quantity stepper (1-50), course (Starter / Main / Dessert), an optional seat and notes (at most 500 characters).
+- **Item sheet:** a dialog, or a sheet from the bottom on phones, with the dish's options, a quantity stepper (1-50), the course, an optional seat and notes (at most 500 characters). On phones a dish that asks for nothing is added with one tap instead. The same sheet changes a line until it is sent.
+  - **Options:** [options.ts](src/features/orders/options.ts) mirrors the group rules of the API. In a group with one choice, picking another replaces the first; a full group disables the rest. Submitting with a required group open says so and moves focus there. A line whose options stay as they were keeps the prices it was ordered with.
+  - **Sold-out sides** are marked "86'd" and can't be picked. The sheet follows the live menu while it is open.
   - **Default course:** taken from the category name, so "Starter(s)" gives Starter, "Dessert(s)" gives Dessert, and anything else Main.
   - **Stations that fire immediately:** the item still picks a course, but the sheet notes that it goes out as soon as you send. This follows the station's `firesImmediately` flag (from `GET /api/stations`), which is also what the server uses.
   - **Fresh every time:** the form is keyed per pick, so a quick second tap never inherits the previous item's quantity or course.
@@ -282,6 +284,7 @@ Two panes on tablets and desktops (menu left, ticket right). On phones a Menu / 
 **Ticket pane.**
 - **Grouping:** a **Drinks** section at the top holds every item whose `stationType` is `Bar`, whatever its course. Kitchen items follow, grouped by course (Starters / Mains / Desserts).
 - **Lines:** each shows quantity, name, the station name as small secondary text, seat, notes, allergens in a red warning style, line price and a status chip (New, Held, Sent, Preparing, Ready, Served, Cancelled).
+- **One line per dish:** its options and sides are listed under it ("+ Medium", "+ Truffle Mash (Hot)"), and the price covers all of them. While a part is still being made, the line says "Waiting for Truffle Mash".
 - **Status chips come from the API.** Each chip shows the item's `status` from the latest response exactly. The client never works out Held, Sent or anything else from course or `currentCourse`.
 - **Actions per line:**
 
@@ -346,7 +349,8 @@ The screens at the stations and the passes. **Kitchen Display** (`/m/kitchen`) i
 - **One ticket per order**, with every add-on in its own block on it ("Added 23:06"). Tickets stack in columns without gaps, pinned ones first, then the oldest first: the first row reads left to right, and each next ticket goes where there is room soonest. A ticket keeps its column while it grows or shrinks.
 - **Header:** two lines. Table number, short order number and minutes waiting; then the waiter, when the first items were sent and the course the order is at.
 - **Time states:** under 10 minutes is normal; from 10 minutes the time and frame turn to the accent; from 15 minutes they turn red. The thresholds are `TICKET_WARNING_MINUTES` and `TICKET_LATE_MINUTES` in [rules.ts](src/features/kitchen/rules.ts).
-- **Lines** are grouped by course: a status marker with its own shape (empty circle waiting, half full in progress, tick ready, two bars on hold), quantity, name, seat, notes, and allergens as red text tags. Identical items share a line. Allergens are never shown by colour alone.
+- **Lines** are grouped by course: a status marker with its own shape (empty circle waiting, half full in progress, tick ready, two bars on hold), quantity, name, seat, notes, and allergens as red text tags. Items share a line only when their options are identical too. Allergens are never shown by colour alone.
+- **Options and sides:** instructions are indented under the dish ("+ Medium"). The dish's station also lists its sides in grey with their station; the side's own station shows it as an item with "for: Rib Eye Steak, Table 203". The pass shows the sides under their dish, each with its own status.
 - **Held items** (sent, but waiting for their course to be fired; `firedAt` is null) sit in a muted "Course 2 on hold" group with no actions: the API refuses to start them. A ticket with items on hold is never done. With only held items left it shows "On hold" instead of a time, muted and dashed, in its place among the others. The count in the header counts the two apart ("4 tickets · 1 on hold").
 - **Pins:** one tap pins a ticket on this device ([pins.ts](src/features/kitchen/pins.ts), `localStorage`). It moves to the front on a blue background and stays there, finished or not, until it is unpinned or the order ends. Bumping it asks first, and the items of a course fired later are highlighted on it.
 
@@ -356,7 +360,7 @@ The screens at the stations and the passes. **Kitchen Display** (`/m/kitchen`) i
 - **Optimistic:** every cached ticket list (each station and the pass) changes at once. If the API refuses, everything rolls back and the 400 `detail` appears as a toast.
 - **No double steps:** a line ignores taps while its request is in flight, so a double tap can't skip from Waiting to Ready.
 
-**All day.** On every station screen and on the Kitchen pass, what the tickets on screen add up to per dish, across tables. **Make now** counts fired, unfinished items; **Prepare next** counts items on hold in the course their order fires next. Tapping a dish highlights the tickets that contain it and lists the tables. It is a panel beside the tickets on wide screens and a collapsible bar above them on narrower ones.
+**All day.** On every station screen and on the Kitchen pass, what the tickets on screen add up to per dish, across tables. **Make now** counts fired, unfinished items; **Prepare next** counts items on hold in the course their order fires next. Sides count at their own station, and a dish with a one-choice group shows the count per choice ("2 Medium, 1 Rare"). Tapping a dish highlights the tickets that contain it and lists the tables. It is a panel beside the tickets on wide screens and a collapsible bar above them on narrower ones.
 
 **Pass screens** (Kitchen pass, Bar overview, All stations).
 - **Same tickets, wider view:** every item of that type (or every item, on All stations) with its station name. Ready lines are tinted in the accent.
@@ -443,6 +447,8 @@ Permissions live in [src/features/menu/permissions.ts](src/features/menu/permiss
 - **400 validation:** the API returns `errors` keyed by PascalCase property names (`Name`, `Price`, `CategoryId`, `PreparationTimeInMinutes`, …). `mapValidationErrors` in [api/errors.ts](src/api/errors.ts) matches them to form fields case-insensitively, also accepting JSON paths like `$.price`. Each message appears under its field. Keys that don't match a field become a form-level message.
 - **409 conflict** (for example "Menu item 'Khinkali' already exists."): the `detail` is shown as a form-level alert inside a form, or as a toast for quick actions.
 - **404:** a toast says the record is already gone, and the menu refreshes.
+
+**Options** (`/m/menu/options`, Manager). Option groups have a name, a minimum and maximum number of choices, an order, and options: an instruction with its own name, surcharge and allergens, or a prepared side that points to a menu item. The item form picks which groups a dish uses. The API refuses to delete a group that is on a dish, or a menu item that is used as a side.
 
 **Allergens.** The item form has a picker for the 14 EU allergens (Gluten, Crustaceans, Eggs, Fish, Peanuts, Soybeans, Milk, Nuts, Celery, Mustard, Sesame, Sulphites, Lupin, Molluscs). Each allergen is a toggle with `aria-pressed`, and they are sent as `allergens: string[]`. The selection is always kept in the API enum's order, so badges read the same everywhere. Cards show them as badges, and the same badges appear in a warning style on order tickets.
 

@@ -9,6 +9,8 @@ import {
   type MenuCategoryInput,
   type MenuItem,
   type MenuItemInput,
+  type OptionGroup,
+  type OptionGroupInput,
 } from '@/api/menu'
 
 // ── Queries ──────────────────────────────────────────────────────────────────
@@ -30,6 +32,14 @@ export function useMenuItems() {
   return useQuery({
     queryKey: menuKeys.itemList(),
     queryFn: ({ signal }) => menuApi.items.list(undefined, signal),
+  })
+}
+
+/** Managers only. */
+export function useOptionGroups() {
+  return useQuery({
+    queryKey: menuKeys.optionGroups(),
+    queryFn: ({ signal }) => menuApi.optionGroups.list(signal),
   })
 }
 
@@ -97,7 +107,11 @@ export function useSaveItem() {
     mutationFn: ({ id, input }: { id?: string; input: MenuItemInput }) =>
       id ? menuApi.items.update(id, input) : menuApi.items.create(input),
     onSuccess: (saved) => queryClient.setQueryData(menuKeys.item(saved.id), saved),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: menuKeys.items() }),
+    onSettled: () => {
+      // The groups say which dishes use them.
+      void queryClient.invalidateQueries({ queryKey: menuKeys.optionGroups() })
+      return queryClient.invalidateQueries({ queryKey: menuKeys.items() })
+    },
   })
 }
 
@@ -158,4 +172,24 @@ export function useChangePrice() {
     ({ item, price }: { item: MenuItem; price: number }) => menuApi.items.changePrice(item.id, price),
     (item, { price }) => ({ ...item, price }),
   )
+}
+
+// ── Option group mutations ───────────────────────────────────────────────────
+
+export function useSaveOptionGroup() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: OptionGroupInput }) =>
+      id ? menuApi.optionGroups.update(id, input) : menuApi.optionGroups.create(input),
+    // Dishes carry their groups, so they change too.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: menuKeys.all }),
+  })
+}
+
+export function useDeleteOptionGroup() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (group: OptionGroup) => menuApi.optionGroups.remove(group.id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: menuKeys.all }),
+  })
 }

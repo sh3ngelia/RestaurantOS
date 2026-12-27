@@ -143,7 +143,7 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
   const all = useMemo(() => orderForDisplay(tickets.data ?? [], screen, pinned), [tickets.data, screen, pinned])
   const done = useMemo(() => doneTickets(all, screen, pinned), [all, screen, pinned])
   const list = useMemo(() => all.filter((t) => !isInDoneSection(t, screen, pinned)), [all, screen, pinned])
-  const summary = useMemo(() => summariseDishes(list), [list])
+  const summary = useMemo(() => summariseDishes(list, passType), [list, passType])
   const picked = pickedDish !== null ? list.filter((t) => needsDish(t, pickedDish)) : []
   // Made everywhere: forgotten, so it doesn't light up again when someone orders it later.
   if (pickedDish !== null && picked.length === 0) setPickedDish(null)
@@ -165,6 +165,7 @@ export function KitchenDisplayPage({ mode }: { mode: DisplayMode }) {
         return view?.kind === 'pass' ? (
           <PassTicket
             ticket={ticket}
+            type={passType}
             now={now}
             canAdvance={canAdvanceOnPass(role, passType)}
             canFire={canFireFromPass(role, passType)}

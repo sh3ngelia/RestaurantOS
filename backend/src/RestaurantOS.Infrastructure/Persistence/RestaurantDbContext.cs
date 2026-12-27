@@ -16,6 +16,7 @@ public class RestaurantDbContext : DbContext, IUnitOfWork
     public DbSet<Table> Tables => Set<Table>();
     public DbSet<User> Users => Set<User>();
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
+    public DbSet<OptionGroup> OptionGroups => Set<OptionGroup>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Customer> Customers => Set<Customer>();

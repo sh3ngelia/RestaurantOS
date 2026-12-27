@@ -16,7 +16,7 @@ public class OrderRepository : IOrderRepository
 
     public async Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         await _context.Orders
-            .Include(o => o.Items)
+            .WithItems()
             .Include(o => o.Payments)
             .AsSplitQuery()
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
@@ -24,7 +24,7 @@ public class OrderRepository : IOrderRepository
     public async Task<IReadOnlyList<Order>> GetOpenAsync(Guid? tableId = null, CancellationToken cancellationToken = default) =>
         await _context.Orders
             .AsNoTracking()
-            .Include(o => o.Items)
+            .WithItems()
             .Include(o => o.Payments)
             .AsSplitQuery()
             .Where(o => o.Status == OrderStatus.Opened && (tableId == null || o.TableId == tableId))
@@ -44,7 +44,7 @@ public class OrderRepository : IOrderRepository
         CancellationToken cancellationToken = default) =>
         await _context.Orders
             .AsNoTracking()
-            .Include(o => o.Items)
+            .WithItems()
             .Where(o => o.Status == OrderStatus.Opened &&
                         o.Items.Any(i => i.RoundNumber != null &&
                                          (stationId == null || i.StationId == stationId) &&
@@ -74,7 +74,7 @@ public class OrderRepository : IOrderRepository
     public async Task<IReadOnlyList<Order>> GetSettledAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default) =>
         await _context.Orders
             .AsNoTracking()
-            .Include(o => o.Items)
+            .WithItems()
             .Include(o => o.Payments)
             .AsSplitQuery()
             .Where(o => o.Status == OrderStatus.Closed)
@@ -88,11 +88,18 @@ public class OrderRepository : IOrderRepository
     public async Task<IReadOnlyList<Order>> GetCancelledAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken = default) =>
         await _context.Orders
             .AsNoTracking()
-            .Include(o => o.Items)
+            .WithItems()
             .Where(o => o.Status == OrderStatus.Cancelled &&
                         (o.UpdatedAt ?? o.CreatedAt) >= fromUtc &&
                         (o.UpdatedAt ?? o.CreatedAt) < toUtc)
             .ToListAsync(cancellationToken);
 
     public void Add(Order order) => _context.Orders.Add(order);
+}
+
+file static class OrderQueries
+{
+    // Every query loads the items through here, so they come in the order they were added.
+    public static IQueryable<Order> WithItems(this IQueryable<Order> orders) =>
+        orders.Include(o => o.Items.OrderBy(i => i.LineNumber));
 }

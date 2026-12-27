@@ -1,6 +1,7 @@
 ﻿using RestaurantOS.Application.Common;
 using RestaurantOS.Application.Common.Exceptions;
 using RestaurantOS.Application.Common.Interfaces;
+using RestaurantOS.Domain.Entities;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.Application.Receipts;
@@ -43,16 +44,11 @@ public class ReceiptService : IReceiptService
             ? order.Payments.Max(p => p.PaidAt)
             : _timeProvider.GetUtcNow().UtcDateTime;
 
-        var lines = order.Items
-            .Where(i => i.Status != OrderItemStatus.Cancelled)
-            .OrderBy(i => i.CreatedAt)
-            .GroupBy(i => (i.MenuItemName, i.UnitPrice, i.VatRate))
-            .Select(g => new ReceiptLine(
-                g.Sum(i => i.Quantity),
-                g.Key.MenuItemName,
-                g.Key.UnitPrice,
-                g.Sum(i => i.TotalPrice),
-                g.Key.VatRate.Letter()))
+        var lines = order.Dishes()
+            .Where(d => d.Status != OrderItemStatus.Cancelled)
+            .Select(d => (Dish: d, Options: OptionsOf(order, d)))
+            .GroupBy(l => (l.Dish.MenuItemName, l.Dish.UnitPrice, l.Dish.VatRate, Options: string.Join('\n', l.Options)))
+            .Select(g => ToLine(g.Key.MenuItemName, g.Key.UnitPrice, g.Key.VatRate, g.Sum(l => l.Dish.Quantity), g.First().Options))
             .ToList();
 
         var vat = order.VatBreakdown()
@@ -86,4 +82,20 @@ public class ReceiptService : IReceiptService
             order.TipAmount,
             Notice);
     }
+
+    private sealed record PrintedOption(string Name, decimal Surcharge, VatRate VatRate);
+
+    private static List<PrintedOption> OptionsOf(Order order, OrderItem dish) =>
+        dish.Options.Select(o => new PrintedOption(o.Name, o.Surcharge, dish.VatRate))
+            .Concat(order.SidesOf(dish).Select(s => new PrintedOption(s.MenuItemName, s.UnitPrice, s.VatRate)))
+            .ToList();
+
+    private static ReceiptLine ToLine(string name, decimal unitPrice, VatRate vatRate, int quantity, List<PrintedOption> options) =>
+        new(
+            quantity,
+            name,
+            unitPrice,
+            unitPrice * quantity,
+            vatRate.Letter(),
+            options.Select(o => new ReceiptOption(o.Name, o.Surcharge, o.Surcharge * quantity, o.VatRate.Letter())).ToList());
 }

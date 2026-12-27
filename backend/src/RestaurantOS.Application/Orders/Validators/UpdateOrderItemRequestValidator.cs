@@ -18,5 +18,8 @@ public class UpdateOrderItemRequestValidator : AbstractValidator<UpdateOrderItem
         RuleFor(x => x.SeatNumber)
             .GreaterThan(0).When(x => x.SeatNumber.HasValue)
             .WithMessage("Seat number must be greater than zero.");
+
+        RuleForEach(x => x.OptionIds)
+            .NotEmpty().WithMessage("Option is required.");
     }
 }

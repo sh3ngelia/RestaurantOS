@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ChefHat, Flame, HandPlatter, LoaderCircle, Pencil, Play, Send, Trash2, Undo2, X } from 'lucide-react'
 import { toast } from 'sonner'
 
+import type { Allergen } from '@/api/menu'
 import { COURSES, type ItemAction, type Order, type OrderItem } from '@/api/orders'
 import { AllergenBadges } from '@/components/AllergenBadges'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -14,6 +15,7 @@ import { collapseMotion } from '@/lib/motion'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
 import { notifyOrderError, useOrderAction, type OrderAction } from '../hooks'
+import { dishStatus, dishTotal, dishesOf, missingParts, sidesOf } from '../options'
 import type { OrderPermissions } from '../permissions'
 import {
   canCancelItem,
@@ -36,14 +38,15 @@ const ITEM_ACTIONS: readonly ItemAction[] = ['serve', 'undo-serve', 'start', 're
 function busyKey(action: OrderAction): string | null {
   if (action.type === 'send' || action.type === 'fireNext') return action.type
   if (action.type === 'item') return `${action.itemId}:${action.action}`
+  if (action.type === 'ready') return `${action.itemIds[0]}:ready`
   return null
 }
 
 interface TicketProps {
   order: Order
   permissions: OrderPermissions
-  /** Phones: changes an unsent line. Sending happens in the bar at the bottom there. */
-  onEdit?: (item: OrderItem) => void
+  /** Changes an unsent line: its options, course, seat and notes. */
+  onEdit: (item: OrderItem) => void
   className?: string
 }
 
@@ -55,7 +58,8 @@ export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
   const editable = isOpen(order)
   const unsent = unsentItems(order)
   const nextCourse = nextHeldCourse(order)
-  const lineCount = order.items.filter((i) => i.status !== 'Cancelled').length
+  const dishes = dishesOf(order)
+  const lineCount = dishes.filter((i) => i.status !== 'Cancelled').length
 
   function act(action: OrderAction, success?: string, failure = "Couldn't update the ticket") {
     return orderAction.mutateAsync({ order, action }).then(
@@ -89,12 +93,12 @@ export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
 
   // Drinks first (every item on a Bar-type station, whatever its course), then kitchen items by course.
   const sections = [
-    { key: 'drinks', label: 'Drinks', course: null, lines: order.items.filter((i) => i.stationType === 'Bar') },
+    { key: 'drinks', label: 'Drinks', course: null, lines: dishes.filter((i) => i.stationType === 'Bar') },
     ...COURSES.map((course) => ({
       key: course,
       label: courseLabel(course),
       course,
-      lines: order.items.filter((i) => i.stationType !== 'Bar' && i.course === course),
+      lines: dishes.filter((i) => i.stationType !== 'Bar' && i.course === course),
     })),
   ].filter((section) => section.lines.length > 0)
 
@@ -132,16 +136,19 @@ export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
                     {lines.map((item) => (
                       <motion.li key={item.id} layout="position" {...collapseMotion} className="overflow-hidden">
                         <TicketLine
+                          order={order}
                           item={item}
                           editable={editable}
                           permissions={permissions}
                           busyAction={ITEM_ACTIONS.find((a) => busy.has(`${item.id}:${a}`))}
-                          onEdit={onEdit && (() => onEdit(item))}
+                          onEdit={() => onEdit(item)}
                           onQuantity={(quantity) => tap({ type: 'quantity', itemId: item.id, quantity })}
                           onRemove={() => tap({ type: 'remove', itemId: item.id }, undefined, `Couldn't remove ${item.name}`)}
                           onServe={() => tap({ type: 'item', itemId: item.id, action: 'serve' }, `${item.name} served`)}
                           onStart={() => tap({ type: 'item', itemId: item.id, action: 'start' })}
-                          onReady={() => tap({ type: 'item', itemId: item.id, action: 'ready' }, `${item.name} is ready`)}
+                          onReady={() =>
+                            tap({ type: 'ready', itemIds: [item.id, ...sidesOf(order, item).map((s) => s.id)] }, `${item.name} is ready`)
+                          }
                           onUndoServe={() =>
                             tap({ type: 'item', itemId: item.id, action: 'undo-serve' }, `${item.name} is back to ready`)
                           }
@@ -238,12 +245,14 @@ export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
 }
 
 interface TicketLineProps {
+  order: Order
+  /** A dish. Its sides are part of the line. */
   item: OrderItem
   editable: boolean
   permissions: OrderPermissions
   /** The item action waiting for the server, if any; the line's other actions pause meanwhile. */
   busyAction?: ItemAction
-  onEdit?: () => void
+  onEdit: () => void
   onQuantity: (quantity: number) => void
   onRemove: () => void
   onServe: () => void
@@ -255,6 +264,7 @@ interface TicketLineProps {
 }
 
 function TicketLine({
+  order,
   item,
   editable,
   permissions,
@@ -274,7 +284,10 @@ function TicketLine({
     busyAction === action ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : idle
   const draft = editable && isEditable(item)
   const done = item.status === 'Served' || item.status === 'Cancelled'
-  const ready = item.status === 'Ready'
+  const sides = sidesOf(order, item)
+  const status = dishStatus(order, item)
+  const ready = status === 'Ready'
+  const missing = missingParts(order, item)
 
   return (
     <div className={cn('py-2.5', ready && cn('-mx-2 rounded-md border px-2', STATUS_TONE_CLASSES.attention.surface))}>
@@ -311,6 +324,19 @@ function TicketLine({
             )}
           </p>
           <AllergenBadges allergens={item.allergens} className="mt-1.5" />
+          {item.options.length + sides.length > 0 && (
+            <ul className={cn('mt-1 space-y-0.5 text-[13px]', done ? 'text-muted-foreground' : 'text-foreground/85')}>
+              {item.options.map((option) => (
+                <OptionLine key={option.optionId} name={option.name} surcharge={option.surcharge} allergens={option.allergens} />
+              ))}
+              {sides.map((side) => (
+                <OptionLine key={side.id} name={side.name} surcharge={side.unitPrice} allergens={side.allergens} station={side.stationName} />
+              ))}
+            </ul>
+          )}
+          {missing.length > 0 && (
+            <p className="mt-1 text-[13px] font-medium text-status-active">Waiting for {missing.map((i) => i.name).join(', ')}</p>
+          )}
         </div>
         {editable && canUndoServe(item) && (
           <LineIconButton label={`Undo serving ${item.name}`} onClick={onUndoServe} disabled={pending}>
@@ -318,9 +344,9 @@ function TicketLine({
           </LineIconButton>
         )}
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <ItemStatusChip status={item.status} />
+          <ItemStatusChip status={status} />
           <span className={cn('text-[13px] tabular-nums', done ? 'text-muted-foreground' : 'text-foreground/85')}>
-            {formatPrice(item.totalPrice)}
+            {formatPrice(dishTotal(order, item))}
           </span>
           {item.paymentId !== null && <span className="text-xs text-muted-foreground">Paid</span>}
         </div>
@@ -334,13 +360,11 @@ function TicketLine({
               <LineIconButton label={`Remove ${item.name}`} onClick={onRemove} destructive>
                 <Trash2 aria-hidden="true" />
               </LineIconButton>
-              {onEdit && (
-                <Button size="sm" variant="outline" className="ml-auto" onClick={onEdit}>
-                  <Pencil aria-hidden="true" />
-                  Change
-                  <span className="sr-only"> {item.name}</span>
-                </Button>
-              )}
+              <Button size="sm" variant="outline" className="ml-auto" onClick={onEdit}>
+                <Pencil aria-hidden="true" />
+                Change
+                <span className="sr-only"> {item.name}</span>
+              </Button>
             </>
           )}
           {canServe(item) && (
@@ -361,7 +385,7 @@ function TicketLine({
               Start
             </Button>
           )}
-          {permissions.canProduce && canMarkReady(item) && (
+          {permissions.canProduce && [item, ...sides].some(canMarkReady) && (
             <Button size="sm" variant="outline" onClick={onReady} disabled={pending} aria-busy={busyAction === 'ready'}>
               {icon('ready', <ChefHat aria-hidden="true" />)}
               Mark ready
@@ -388,6 +412,28 @@ function TicketLine({
         </div>
       )}
     </div>
+  )
+}
+
+interface OptionLineProps {
+  name: string
+  surcharge: number
+  allergens: Allergen[]
+  /** Set on a prepared side. */
+  station?: string
+}
+
+function OptionLine({ name, surcharge, allergens, station }: OptionLineProps) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-1.5">
+      <span>
+        <span aria-hidden="true">+ </span>
+        {name}
+        {station && <span className="text-muted-foreground"> ({station})</span>}
+        {surcharge > 0 && <span className="text-muted-foreground tabular-nums"> {formatPrice(surcharge)}</span>}
+      </span>
+      <AllergenBadges allergens={allergens} />
+    </li>
   )
 }
 

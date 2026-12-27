@@ -4,6 +4,14 @@ import type { Course, OrderItemStatus } from './orders'
 import type { StationType } from './stations'
 import { parseUtc } from '@/lib/dates'
 
+/** An instruction, made together with the dish. */
+export interface KitchenOption {
+  name: string
+  allergens: Allergen[]
+  /** The answer to a "choose 1" group such as the doneness: the kitchen counts these apart. */
+  isVariant: boolean
+}
+
 /**
  * A line on a kitchen ticket. It stays on it, whatever its status, until the order is closed.
  * Held items were sent but wait for their course to be fired: they have no firedAt and can't be started.
@@ -20,6 +28,7 @@ export interface KitchenTicketItem {
   status: OrderItemStatus
   stationId: string
   stationName: string
+  stationType: StationType
   /** Which send of the order it came with. */
   roundNumber: number
   /** When the waiter sent that round. UTC ISO, normalised with "Z". */
@@ -28,6 +37,11 @@ export interface KitchenTicketItem {
   isNew: boolean
   /** UTC ISO, normalised with "Z". Null while the item is Held. */
   firedAt: string | null
+  options: KitchenOption[]
+  /** The prepared sides that go with a dish. Each has a line of its own on the ticket of its station. */
+  sides: { name: string; stationName: string }[]
+  /** Set on a side. Below its dish on the pass; at a station it stands alone, with the notes of its dish. */
+  sideOf: { dishName: string; isBelowDish: boolean } | null
 }
 
 /**
@@ -72,6 +86,9 @@ function normalise(ticket: KitchenTicket): KitchenTicket {
     items: (ticket.items ?? []).map((item) => ({
       ...item,
       allergens: item.allergens ?? [],
+      options: item.options ?? [],
+      sides: item.sides ?? [],
+      sideOf: item.sideOf ?? null,
       sentAt: utc(item.sentAt) ?? item.sentAt,
       firedAt: utc(item.firedAt),
     })),

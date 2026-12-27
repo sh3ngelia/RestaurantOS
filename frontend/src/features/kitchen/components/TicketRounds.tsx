@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { KitchenTicket, KitchenTicketItem } from '@/api/kitchen'
 import type { Course } from '@/api/orders'
+import type { StationType } from '@/api/stations'
 import { courseLabel } from '@/features/orders/rules'
 import { formatElapsed, formatRestaurantTime } from '@/lib/dates'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
@@ -12,6 +13,7 @@ import {
   groupByCourse,
   isHighlighted,
   isJustFired,
+  isMadeHere,
   lineKey,
   readyCourses,
   splitHeld,
@@ -27,6 +29,8 @@ interface TicketRoundsProps {
   now: Date
   pinned: boolean
   inFlight: ReadonlySet<string>
+  /** On a pass for one station type: a side that the other type makes can only be read. */
+  type?: StationType | null
   /** Left out where the items can only be read. */
   onAdvance?: (itemIds: string[], action: KitchenAction) => void
 }
@@ -35,15 +39,17 @@ interface TicketRoundsProps {
  * Everything on a ticket: the first round, then each add-on in its own block under "Added 23:06" with
  * its own waiting time. Within a round, fired items by course, then what is still on hold.
  */
-export function TicketRounds({ ticket, screen, now, pinned, inFlight, onAdvance }: TicketRoundsProps) {
-  const renderItem = (item: KitchenTicketItem) => (
-    <li key={lineKey(item)}>
+export function TicketRounds({ ticket, screen, now, pinned, inFlight, type = null, onAdvance }: TicketRoundsProps) {
+  const renderItem = (item: KitchenTicketItem, index: number, items: KitchenTicketItem[]) => (
+    // No rule between a dish and its sides: they go out together.
+    <li key={lineKey(item)} className={cn(items[index + 1]?.sideOf?.isBelowDish && 'border-b-0')}>
       <KitchenItem
         item={item}
+        tableNumber={ticket.tableNumber}
         screen={screen}
         highlighted={isHighlighted(item, pinned)}
         busy={inFlight.has(lineKey(item))}
-        onAdvance={onAdvance && ((action) => onAdvance(item.itemIds, action))}
+        onAdvance={onAdvance && isMadeHere(item, type) ? (action) => onAdvance(item.itemIds, action) : undefined}
       />
     </li>
   )

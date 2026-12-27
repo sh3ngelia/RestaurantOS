@@ -37,6 +37,9 @@ public class MenuItemConfiguration : IEntityTypeConfiguration<MenuItem>
             .HasForeignKey(mi => mi.StationId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Navigation(mi => mi.OptionGroups)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasQueryFilter(mi => !mi.IsDeleted);
     }
 }

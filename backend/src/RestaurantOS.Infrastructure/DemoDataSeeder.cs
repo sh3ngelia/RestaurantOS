@@ -62,6 +62,14 @@ public class DemoDataSeeder
         _context.MenuCategories.AddRange(starters, mains, sides, desserts, drinks);
 
         // --- კერძები ---
+        var frenchFries = new MenuItem("French Fries", null, 4.50m, sides.Id, fry.Id, 8);
+        var truffleMash = new MenuItem("Truffle Mash", "Potato mash with black truffle", 7.00m, sides.Id, hot.Id, 10, Allergen.Milk);
+        var grilledVegetables = new MenuItem("Grilled Vegetables", "Courgette, pepper and aubergine", 6.00m, sides.Id, grill.Id, 10);
+        var gardenSalad = new MenuItem("Garden Salad", null, 5.50m, sides.Id, cold.Id, 5, Allergen.Mustard);
+        var ribEye = new MenuItem("Rib Eye Steak", "300 g, dry-aged", 34.00m, mains.Id, grill.Id, 20);
+        var sirloin = new MenuItem("Sirloin Steak", "250 g", 28.50m, mains.Id, grill.Id, 18);
+        var fillet = new MenuItem("Beef Fillet", "200 g", 38.00m, mains.Id, grill.Id, 18);
+
         _context.MenuItems.AddRange(
             new MenuItem("Badrijani Nigvzit", "Fried aubergine rolls with walnut paste", 9.50m, starters.Id, cold.Id, 10, Allergen.Nuts),
             new MenuItem("Pkhali Trio", "Spinach, beetroot and leek pkhali", 8.50m, starters.Id, cold.Id, 10, Allergen.Nuts),
@@ -72,7 +80,9 @@ public class DemoDataSeeder
             new MenuItem("Pork Mtsvadi", "Charcoal-grilled pork skewers", 18.50m, mains.Id, grill.Id, 25),
             new MenuItem("Chicken Tabaka", "Pressed fried chicken with garlic sauce", 17.00m, mains.Id, grill.Id, 30, Allergen.Milk),
 
-            new MenuItem("French Fries", null, 4.50m, sides.Id, fry.Id, 8),
+            ribEye, sirloin, fillet,
+
+            frenchFries, truffleMash, grilledVegetables, gardenSalad,
             new MenuItem("Fried Potatoes with Mushrooms", null, 6.50m, sides.Id, fry.Id, 12),
 
             new MenuItem("Pelamushi", "Grape pudding with walnuts", 7.00m, desserts.Id, pastry.Id, 5, Allergen.Nuts),
@@ -83,6 +93,31 @@ public class DemoDataSeeder
             new MenuItem("Tarkhuna Lemonade", null, 4.00m, drinks.Id, bar.Id, 1),
             new MenuItem("Borjomi", null, 3.50m, drinks.Id, bar.Id, 1),
             new MenuItem("Espresso", null, 2.80m, drinks.Id, bar.Id, 2));
+
+        var doneness = new OptionGroup("Doneness", 1, 1, 1,
+        [
+            new(null, "Rare", 0m),
+            new(null, "Medium Rare", 0m),
+            new(null, "Medium", 0m),
+            new(null, "Well Done", 0m)
+        ]);
+        var sauce = new OptionGroup("Sauce", 0, 3, 2,
+        [
+            new(null, "Pepper Sauce", 2.50m, Allergen.Milk),
+            new(null, "Herb Butter", 1.50m, Allergen.Milk),
+            new(null, "Tkemali", 2.00m),
+            new(null, "Walnut Sauce", 3.00m, Allergen.Nuts)
+        ]);
+        var side = new OptionGroup("Side", 1, 1, 3,
+        [
+            new(null, null, 0m, SideId: frenchFries.Id),
+            new(null, null, 2.50m, SideId: truffleMash.Id),
+            new(null, null, 1.50m, SideId: grilledVegetables.Id),
+            new(null, null, 0m, SideId: gardenSalad.Id)
+        ]);
+        _context.OptionGroups.AddRange(doneness, sauce, side);
+        foreach (var steak in new[] { ribEye, sirloin, fillet })
+            steak.SetOptionGroups([doneness, sauce, side]);
 
         // --- მაგიდები ---
         int[] capacities = [2, 2, 4, 4, 4, 6, 6, 8];

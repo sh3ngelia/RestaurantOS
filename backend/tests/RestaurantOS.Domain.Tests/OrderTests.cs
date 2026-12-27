@@ -280,7 +280,7 @@ public class OrderTests
         var item = order.Items.Single();
         order.SendRound([], Now);
 
-        order.MarkItemServed(item.Id);
+        order.MarkItemServed(item.Id, Now);
 
         Assert.Equal(OrderItemStatus.Served, item.Status);
         Assert.Null(item.ReadyAt);
@@ -295,7 +295,7 @@ public class OrderTests
         var held = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
         order.SendRound([], Now);
 
-        Assert.Throws<DomainException>(() => order.MarkItemServed(held.Id));
+        Assert.Throws<DomainException>(() => order.MarkItemServed(held.Id, Now));
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public class OrderTests
         var item = order.Items.Single();
         order.SendRound([], Now);
         order.MarkItemReady(item.Id, Now.AddMinutes(12));
-        order.MarkItemServed(item.Id);
+        order.MarkItemServed(item.Id, Now);
 
         order.UndoItemServed(item.Id);
 
@@ -365,7 +365,7 @@ public class OrderTests
         var ready = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
         order.SendRound([], Now);
         order.MarkItemReady(served.Id, Now);
-        order.MarkItemServed(served.Id);
+        order.MarkItemServed(served.Id, Now);
         order.MarkItemReady(ready.Id, Now);
 
         order.Void("Guests left", 4, StaffNames);

@@ -16,6 +16,15 @@ public class MenuItem : BaseEntity
     public int PreparationTimeInMinutes { get; private set; }
     public Allergen Allergens { get; private set; }
 
+    // Stays null when it was not loaded, so a required choice can't be skipped because of a missing Include.
+    private List<OptionGroup>? _optionGroups;
+
+    public IReadOnlyList<OptionGroup> OptionGroups =>
+        LoadedOptionGroups.OrderBy(g => g.DisplayOrder).ThenBy(g => g.Name, StringComparer.Ordinal).ToList();
+
+    private List<OptionGroup> LoadedOptionGroups =>
+        _optionGroups ?? throw new InvalidOperationException($"Menu item '{Name}' was loaded without its option groups.");
+
     private MenuItem() { } 
 
     public MenuItem(
@@ -37,6 +46,7 @@ public class MenuItem : BaseEntity
         PreparationTimeInMinutes = preparationTimeInMinutes;
         Allergens = allergens;
         IsAvailable = true;
+        _optionGroups = [];
     }
 
     public void Update(
@@ -89,6 +99,24 @@ public class MenuItem : BaseEntity
             throw new DomainException("Menu item already belongs to this category");
         CategoryId = newCategoryId;
         MarkAsUpdated();
+    }
+
+    public void SetOptionGroups(IReadOnlyCollection<OptionGroup> groups)
+    {
+        LoadedOptionGroups.RemoveAll(g => !groups.Contains(g));
+        LoadedOptionGroups.AddRange(groups.Distinct().Except(LoadedOptionGroups).ToList());
+        MarkAsUpdated();
+    }
+
+    // In the order they are printed. Throws when a group gets too few or too many choices.
+    public IReadOnlyList<ChosenOption> ChooseOptions(IReadOnlyCollection<Guid> optionIds)
+    {
+        var groups = OptionGroups;
+
+        if (optionIds.Except(groups.SelectMany(g => g.Options).Select(o => o.Id)).Any())
+            throw new DomainException($"The options of {Name} have changed on the menu. Choose them again.");
+
+        return groups.SelectMany(g => g.Choose(optionIds, Name)).ToList();
     }
 
     private static void Validate(string name, decimal price, Guid stationId, int preparationTimeInMinutes)

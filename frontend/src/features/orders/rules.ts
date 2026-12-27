@@ -2,6 +2,7 @@ import type { MenuItem } from '@/api/menu'
 import { COURSES, type Course, type Order, type OrderItem, type OrderItemStatus } from '@/api/orders'
 import { formatPrice } from '@/lib/format'
 import type { StatusTone } from '@/lib/status-tones'
+import { dishStatus, dishesOf, sidesOf } from './options'
 
 /*
  * Order rules mirrored from the Order / OrderItem entities, so the UI only offers
@@ -50,8 +51,8 @@ const SENT: readonly OrderItemStatus[] = ['Held', 'Pending', 'InProgress', 'Read
 
 // ── Line rules ───────────────────────────────────────────────────────────────
 
-/** Quantity and removal are only possible before the item is sent, and never once a guest paid for it. */
-export const isEditable = (item: OrderItem) => item.status === 'Draft' && item.paymentId === null
+/** Only before the item is sent, and never once a guest paid for it. A side changes with its dish. */
+export const isEditable = (item: OrderItem) => item.status === 'Draft' && item.paymentId === null && item.parentItemId === null
 /** Kitchens that work from printed tickets never mark items ready, so anything fired can be served. */
 export const canServe = (item: OrderItem) => ['Pending', 'InProgress', 'Ready'].includes(item.status)
 export const canUndoServe = (item: OrderItem) => item.status === 'Served'
@@ -65,16 +66,16 @@ export const canMarkReady = (item: OrderItem) => item.status === 'Pending' || it
 // ── Order rules ──────────────────────────────────────────────────────────────
 
 export const isOpen = (order: Order) => order.status === 'Opened'
-export const draftItems = (order: Order) => order.items.filter((i) => i.status === 'Draft')
+export const draftItems = (order: Order) => dishesOf(order).filter((i) => i.status === 'Draft')
 
-/** Items are counted by quantity: three taps on a dish are three items, whether or not they share a line. */
+/** Items are counted by quantity: three taps on a dish are three items, whether or not they share a line. Sides don't count. */
 export const countItems = (items: readonly OrderItem[]) => items.reduce((sum, i) => sum + i.quantity, 0)
 export const unsentItems = (order: Order) => countItems(draftItems(order))
 
 /** Mirrors AddOrderItemRequestValidator. */
 export const ITEM_LIMITS = { quantityMax: 50, notes: 500 } as const
 
-/** The unsent line of a dish that nobody has changed: adding the dish again raises its quantity. */
+/** The unsent line of a dish that nobody has changed or chosen options for: adding the dish again raises its quantity. */
 export const plainDraft = (order: Order, dish: MenuItem) =>
   order.items.find(
     (i) =>
@@ -83,6 +84,8 @@ export const plainDraft = (order: Order, dish: MenuItem) =>
       i.course === dish.defaultCourse &&
       i.notes === null &&
       i.seatNumber === null &&
+      i.options.length === 0 &&
+      sidesOf(order, i).length === 0 &&
       i.quantity < ITEM_LIMITS.quantityMax,
   )
 
@@ -152,7 +155,7 @@ export const canPay = (order: Order) => isOpen(order) && order.balance > 0
 /** Null when the order can be closed, otherwise the reason it can't (for the tooltip). */
 export function closeBlocker(order: Order): string | null {
   if (!isOpen(order)) return 'This order is no longer open.'
-  const active = countItems(order.items.filter((i) => i.status !== 'Served' && i.status !== 'Cancelled'))
+  const active = countItems(dishesOf(order).filter((i) => i.status !== 'Served' && i.status !== 'Cancelled'))
   if (active > 0) return `${active} ${active === 1 ? 'item is' : 'items are'} still to be served or cancelled.`
   if (!order.items.some((i) => i.status === 'Served')) return 'Nothing has been served yet. Cancel the order instead.'
   if (order.balance > 0) return `${formatPrice(order.balance)} is still open on this bill. Take the payment first.`
@@ -184,9 +187,10 @@ export interface OrderSummary {
 }
 
 export function summarizeOrder(order: Order): OrderSummary {
-  const count = (s: OrderItemStatus) => countItems(order.items.filter((i) => i.status === s))
+  const dishes = dishesOf(order)
+  const count = (s: OrderItemStatus) => countItems(dishes.filter((i) => dishStatus(order, i) === s))
   return {
-    items: countItems(order.items.filter((i) => i.status !== 'Cancelled')),
+    items: countItems(dishes.filter((i) => i.status !== 'Cancelled')),
     ready: count('Ready'),
     preparing: count('InProgress'),
     sent: count('Pending'),

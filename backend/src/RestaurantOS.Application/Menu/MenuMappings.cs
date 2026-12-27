@@ -29,7 +29,36 @@ public static class MenuMappings
             item.Station?.Type ?? PreparationStation.Kitchen,
             item.IsAvailable,
             item.PreparationTimeInMinutes,
-            item.Allergens.ToList());
+            item.Allergens.ToList(),
+            item.OptionGroups
+                .Select(g => new MenuItemOptionGroupResponse(
+                    g.Id,
+                    g.Name,
+                    g.MinChoices,
+                    g.MaxChoices,
+                    g.Options.Select(o => o.ToResponse()).ToList()))
+                .ToList());
+
+    public static OptionGroupResponse ToResponse(this OptionGroup group) =>
+        new(
+            group.Id,
+            group.Name,
+            group.MinChoices,
+            group.MaxChoices,
+            group.DisplayOrder,
+            group.Options.Select(o => o.ToResponse()).ToList(),
+            group.MenuItems.Select(i => i.Name).ToList());
+
+    public static MenuOptionResponse ToResponse(this MenuOption option) =>
+        option.Side is { } side
+            ? new(
+                option.Id,
+                side.Name,
+                option.Surcharge,
+                side.Allergens.ToList(),
+                side.IsAvailable,
+                new MenuOptionSide(side.Id, side.StationId, side.Station?.Name ?? string.Empty))
+            : new(option.Id, option.Name ?? string.Empty, option.Surcharge, option.Allergens.ToList(), IsAvailable: true, Side: null);
 
     public static IReadOnlyList<Allergen> ToList(this Allergen allergens) =>
         Enum.GetValues<Allergen>()

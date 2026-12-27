@@ -1,10 +1,8 @@
 ﻿using System.Net.Http.Json;
-using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using RestaurantOS.Application.Kitchen;
 using RestaurantOS.Application.Menu;
 using RestaurantOS.Application.Orders;
-using RestaurantOS.Application.Stations;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.IntegrationTests;
@@ -55,6 +53,22 @@ public class KitchenTests : ApiTestBase
         await PostAsync<OrderResponse>(kitchen, $"/api/orders/{first.Id}/items/{first.Items[0].Id}/ready");
 
         Assert.Equal([first.Id, second.Id], await TicketOrderAsync(kitchen, first.Items[0].StationId, first.Id, second.Id));
+    }
+
+    [Fact]
+    public async Task Tickets_FirstRoundServedAfterTheAddOn_KeepsItsPlaceOnThePass()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var kitchen = await LoginAsync(Kitchen);
+        var first = await SendRoundsAsync(waiter, "Chakapuli");
+        var second = await SendRoundsAsync(waiter, "Ostri");
+        await PostAsync<OrderResponse>(kitchen, $"/api/orders/{first.Id}/items/{first.Items[0].Id}/ready");
+        await SendAddOnAsync(waiter, first.Id, "Mchadi");
+
+        await PostAsync<OrderResponse>(waiter, $"/api/orders/{first.Id}/items/{first.Items[0].Id}/serve");
+
+        var tickets = await kitchen.GetFromJsonAsync<List<KitchenTicketResponse>>("/api/kitchen/tickets?type=Kitchen", Json);
+        Assert.Equal([first.Id, second.Id], tickets!.Select(t => t.OrderId).Where(id => id == first.Id || id == second.Id));
     }
 
     [Fact]
@@ -357,30 +371,6 @@ public class KitchenTests : ApiTestBase
         Assert.Equal(OrderItemStatus.Ready, order.Items[0].Status);
     }
 
-    private sealed record ItemEvent(Guid OrderId, int? TableNumber, string ItemName);
-
-    // The test server has no real socket, so the hub is reached through its handler.
-    private async Task<HubConnection> ConnectAsync(HttpClient signedIn)
-    {
-        var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(Factory.Server.BaseAddress, "hubs/kitchen"), options =>
-            {
-                options.Transports = HttpTransportType.LongPolling;
-                options.HttpMessageHandlerFactory = _ => Factory.Server.CreateHandler();
-                options.AccessTokenProvider = () => Task.FromResult(signedIn.DefaultRequestHeaders.Authorization!.Parameter);
-            })
-            .Build();
-
-        await connection.StartAsync();
-        return connection;
-    }
-
-    private async Task<StationResponse> CreateKitchenStationAsync() =>
-        await PostAsync<StationResponse>(
-            await LoginAsync(Manager),
-            "/api/stations",
-            new CreateStationRequest($"Grill {Guid.NewGuid().ToString("N")[..6]}", PreparationStation.Kitchen, false, 50));
-
     // One dish per round.
     private async Task<OrderResponse> SendRoundsAsync(HttpClient waiter, params string[] dishes)
     {
@@ -429,17 +419,5 @@ public class KitchenTests : ApiTestBase
     {
         var tickets = await client.GetFromJsonAsync<List<KitchenTicketResponse>>($"/api/kitchen/tickets?stationId={stationId}", Json);
         return tickets!.Select(t => t.OrderId).Where(orderIds.Contains).ToList();
-    }
-
-    private static Task<List<KitchenTicketResponse>> TicketsAsync(HttpClient kitchen, Guid orderId) =>
-        TicketsAsync(kitchen, "type=Kitchen", orderId);
-
-    private static Task<List<KitchenTicketResponse>> StationTicketsAsync(HttpClient client, Guid stationId, Guid orderId) =>
-        TicketsAsync(client, $"stationId={stationId}", orderId);
-
-    private static async Task<List<KitchenTicketResponse>> TicketsAsync(HttpClient client, string screen, Guid orderId)
-    {
-        var tickets = await client.GetFromJsonAsync<List<KitchenTicketResponse>>($"/api/kitchen/tickets?{screen}", Json);
-        return tickets!.Where(t => t.OrderId == orderId).ToList();
     }
 }

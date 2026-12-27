@@ -68,52 +68,79 @@ public class Order : BaseEntity
 
     public decimal TipAmount => _payments.Sum(p => p.Tip);
 
+    // A side without a surcharge has nothing to tax, so it must not add an empty line for its rate.
     public IReadOnlyList<VatLine> VatBreakdown() =>
         Vat.Breakdown(_items
-            .Where(i => i.Status != OrderItemStatus.Cancelled)
+            .Where(i => i.Status != OrderItemStatus.Cancelled && i.TotalPrice > 0)
             .Select(i => (i.VatRate, i.VatPercent, i.TotalPrice)));
 
-    public OrderItem AddItem(MenuItem menuItem, int quantity, Course course, string? notes = null, int? seatNumber = null)
+    public IEnumerable<OrderItem> Dishes() => _items.Where(i => !i.IsSide);
+
+    public IEnumerable<OrderItem> SidesOf(OrderItem dish) => _items.Where(i => i.ParentItemId == dish.Id);
+
+    public OrderItem AddItem(
+        MenuItem menuItem,
+        int quantity,
+        Course course,
+        string? notes = null,
+        int? seatNumber = null,
+        IReadOnlyCollection<Guid>? optionIds = null)
     {
         EnsureOpen();
-
-        if (!menuItem.IsAvailable)
-            throw new DomainException($"{menuItem.Name} is not available right now.");
-
+        EnsureAvailable(menuItem);
         ValidateCourse(course);
+        var chosen = ChooseAvailable(menuItem, optionIds ?? []);
 
-        var item = new OrderItem(Id, menuItem, quantity, course, notes, seatNumber);
-        _items.Add(item);
+        var dish = new OrderItem(Id, NextLineNumber(), menuItem, quantity, course, notes, seatNumber);
+        _items.Add(dish);
+        SetOptions(dish, chosen);
         MarkAsUpdated();
-        return item;
+        return dish;
     }
 
     public void RemoveItem(Guid itemId)
     {
         EnsureOpen();
-        var item = GetItem(itemId);
+        var dish = GetDish(itemId, "removed");
 
-        if (item.Status != OrderItemStatus.Draft)
+        if (dish.Status != OrderItemStatus.Draft)
             throw new DomainException("Only items that have not been sent can be removed. Cancel the item instead.");
 
-        EnsureBillStaysCovered(item, 0, "removed");
-        _items.Remove(item);
+        EnsureBillStaysCovered(dish, 0, "removed");
+        foreach (var item in WithSides(dish))
+            _items.Remove(item);
         MarkAsUpdated();
     }
 
     public void UpdateItemQuantity(Guid itemId, int quantity) =>
-        ChangeItem(itemId, i =>
+        ChangeDish(itemId, "changed", dish =>
         {
-            EnsureBillStaysCovered(i, i.UnitPrice * quantity, "changed");
-            i.UpdateQuantity(quantity);
+            var items = WithSides(dish);
+            EnsureBillStaysCovered(dish, items.Sum(i => i.UnitTotal) * quantity, "changed");
+            foreach (var item in items)
+                item.UpdateQuantity(quantity);
         });
 
     public void UpdateItem(Guid itemId, int quantity, Course course, string? notes, int? seatNumber) =>
-        ChangeItem(itemId, i =>
+        ChangeDish(itemId, "changed", dish => Update(dish, quantity, course, notes, seatNumber, chosen: null));
+
+    public void UpdateItem(
+        Guid itemId,
+        int quantity,
+        Course course,
+        string? notes,
+        int? seatNumber,
+        MenuItem menuItem,
+        IReadOnlyCollection<Guid> optionIds) =>
+        ChangeDish(itemId, "changed", dish =>
         {
-            ValidateCourse(course);
-            EnsureBillStaysCovered(i, i.UnitPrice * quantity, "changed");
-            i.Update(quantity, course, notes, seatNumber);
+            if (menuItem.Id != dish.MenuItemId)
+                throw new InvalidOperationException($"'{menuItem.Name}' is not the menu item of '{dish.MenuItemName}'.");
+
+            // Unchanged options keep the surcharges they were ordered with, whatever the menu says now.
+            var current = dish.Options.Select(o => o.OptionId).Concat(SidesOf(dish).Select(s => s.SideOptionId!.Value));
+            var chosen = optionIds.ToHashSet().SetEquals(current) ? null : ChooseAvailable(menuItem, optionIds);
+            Update(dish, quantity, course, notes, seatNumber, chosen);
         });
 
     public void SendRound(IReadOnlyCollection<Guid> unavailableMenuItemIds, DateTime utcNow)
@@ -125,15 +152,17 @@ public class Order : BaseEntity
             throw new DomainException("There are no new items to send.");
 
         // An item can be 86'd after the waiter added it but before the round is sent.
-        var soldOut = drafts
-            .Where(i => unavailableMenuItemIds.Contains(i.MenuItemId))
-            .Select(i => i.MenuItemName)
-            .Distinct()
-            .ToList();
-
+        var soldOut = drafts.Where(i => unavailableMenuItemIds.Contains(i.MenuItemId)).ToList();
         if (soldOut.Count > 0)
-            throw new DomainException(
-                $"Sold out: {string.Join(", ", soldOut)}. Remove {(soldOut.Count == 1 ? "it" : "them")} from the order before sending.");
+        {
+            var names = soldOut
+                .Select(i => i.IsSide ? $"{i.MenuItemName} (side of {DishOf(i).MenuItemName})" : i.MenuItemName)
+                .Distinct()
+                .ToList();
+            var them = names.Count == 1 ? "it" : "them";
+            var fix = soldOut.Any(i => i.IsSide) ? $"Change or remove {them}" : $"Remove {them} from the order";
+            throw new DomainException($"Sold out: {string.Join(", ", names)}. {fix} before sending.");
+        }
 
         var kitchenDrafts = drafts.Where(i => !i.FiresImmediately).ToList();
         if (CurrentCourse is null && kitchenDrafts.Count > 0)
@@ -166,9 +195,16 @@ public class Order : BaseEntity
     }
 
     public void StartItem(Guid itemId) => ChangeItem(itemId, i => i.StartPreparation());
-    public void MarkItemReady(Guid itemId, DateTime utcNow) => ChangeItem(itemId, i => i.MarkAsReady(utcNow));
+
+    // Returns the dish once all its parts are ready, so the waiter hears about it once.
+    public OrderItem? MarkItemReady(Guid itemId, DateTime utcNow)
+    {
+        ChangeItem(itemId, i => i.MarkAsReady(utcNow));
+        return CompleteDishes([GetItem(itemId)]).SingleOrDefault();
+    }
 
     // Bumping a ticket. Anything that can't be ready yet, such as an item on hold, is left as it is.
+    // Returns the dishes this completed.
     public IReadOnlyList<OrderItem> MarkItemsReady(IReadOnlyCollection<Guid> itemIds, DateTime utcNow)
     {
         EnsureOpen();
@@ -180,17 +216,30 @@ public class Order : BaseEntity
         if (items.Count > 0)
             MarkAsUpdated();
 
-        return items;
+        return CompleteDishes(items);
     }
 
-    public void MarkItemServed(Guid itemId) => ChangeItem(itemId, i => i.MarkAsServed());
-    public void UndoItemReady(Guid itemId) => ChangeItem(itemId, i => i.UndoReady());
-    public void UndoItemServed(Guid itemId) => ChangeItem(itemId, i => i.UndoServed());
+    // Returns the dish when the waiter had been told it was ready.
+    public OrderItem? UndoItemReady(Guid itemId)
+    {
+        var complete = CompleteDishes([GetItem(itemId)]).SingleOrDefault();
+        ChangeItem(itemId, i => i.UndoReady());
+        return complete;
+    }
+
+    public void MarkItemServed(Guid itemId, DateTime utcNow) =>
+        ChangeDish(itemId, "served", dish => WithSides(dish).ForEach(i => i.MarkAsServed(utcNow)));
+
+    public void UndoItemServed(Guid itemId) =>
+        ChangeDish(itemId, "set back to ready", dish => WithSides(dish).ForEach(i => i.UndoServed()));
+
     public void CancelItem(Guid itemId) =>
-        ChangeItem(itemId, i =>
+        ChangeDish(itemId, "cancelled", dish =>
         {
-            EnsureBillStaysCovered(i, 0, "cancelled");
-            i.Cancel();
+            EnsureBillStaysCovered(dish, 0, "cancelled");
+            dish.Cancel();
+            foreach (var side in SidesOf(dish))
+                side.Void();
         });
 
     public Payment AddPayment(
@@ -212,7 +261,7 @@ public class Order : BaseEntity
         return payment;
     }
 
-    // Split by items: the guest pays exactly what the chosen items cost.
+    // Split by items: the guest pays exactly what the chosen dishes cost, with their options and sides.
     public Payment AddPayment(
         IReadOnlyCollection<Guid> itemIds,
         PaymentMethod method,
@@ -226,7 +275,13 @@ public class Order : BaseEntity
         if (itemIds.Count == 0)
             throw new DomainException("Choose at least one item to pay for.");
 
-        var items = itemIds.Distinct().Select(GetItem).ToList();
+        var chosen = itemIds.Distinct().Select(GetItem).ToList();
+        var dishes = chosen.Where(i => !i.IsSide).ToList();
+
+        if (chosen.FirstOrDefault(i => i.IsSide && !dishes.Contains(DishOf(i))) is { } apart)
+            throw NotOnItsOwn(apart, "paid");
+
+        var items = dishes.SelectMany(WithSides).ToList();
 
         var paid = items.FirstOrDefault(i => i.IsPaid);
         if (paid is not null)
@@ -322,6 +377,84 @@ public class Order : BaseEntity
         MarkAsUpdated();
     }
 
+    private void ChangeDish(Guid itemId, string action, Action<OrderItem> change)
+    {
+        EnsureOpen();
+        change(GetDish(itemId, action));
+        MarkAsUpdated();
+    }
+
+    private void Update(
+        OrderItem dish,
+        int quantity,
+        Course course,
+        string? notes,
+        int? seatNumber,
+        IReadOnlyList<ChosenOption>? chosen)
+    {
+        ValidateCourse(course);
+
+        var unitTotal = chosen is null
+            ? WithSides(dish).Sum(i => i.UnitTotal)
+            : dish.UnitPrice + chosen.Sum(c => c.Option.Surcharge);
+        EnsureBillStaysCovered(dish, unitTotal * quantity, "changed");
+
+        dish.Update(quantity, course, notes, seatNumber);
+        foreach (var side in SidesOf(dish))
+            side.Update(quantity, course, notes: null, seatNumber);
+
+        if (chosen is not null)
+            SetOptions(dish, chosen);
+    }
+
+    private void SetOptions(OrderItem dish, IReadOnlyList<ChosenOption> chosen)
+    {
+        dish.SetOptions(chosen);
+        _items.RemoveAll(i => i.ParentItemId == dish.Id);
+
+        foreach (var side in chosen.Where(c => c.Option.IsSide))
+            _items.Add(new OrderItem(dish, NextLineNumber(), side.Option));
+    }
+
+    private static IReadOnlyList<ChosenOption> ChooseAvailable(MenuItem menuItem, IReadOnlyCollection<Guid> optionIds)
+    {
+        var chosen = menuItem.ChooseOptions(optionIds);
+
+        foreach (var option in chosen.Select(c => c.Option).Where(o => o.IsSide))
+            EnsureAvailable(option.Side
+                ?? throw new InvalidOperationException($"An option of '{menuItem.Name}' was loaded without its side."));
+
+        return chosen;
+    }
+
+    private static void EnsureAvailable(MenuItem menuItem)
+    {
+        if (!menuItem.IsAvailable)
+            throw new DomainException($"{menuItem.Name} is not available right now.");
+    }
+
+    private int NextLineNumber() => (_items.Max(i => (int?)i.LineNumber) ?? 0) + 1;
+
+    private List<OrderItem> WithSides(OrderItem dish) => [dish, .. SidesOf(dish)];
+
+    private OrderItem DishOf(OrderItem item) => item.ParentItemId is { } dishId ? GetItem(dishId) : item;
+
+    private OrderItem GetDish(Guid itemId, string action)
+    {
+        var item = GetItem(itemId);
+        return item.IsSide ? throw NotOnItsOwn(item, action) : item;
+    }
+
+    private DomainException NotOnItsOwn(OrderItem side, string action) =>
+        new($"{side.MenuItemName} comes with {DishOf(side).MenuItemName} and can't be {action} on its own.");
+
+    private List<OrderItem> CompleteDishes(IEnumerable<OrderItem> items) =>
+        items
+            .Select(DishOf)
+            .Distinct()
+            .Where(dish => WithSides(dish).All(i => i.Status == OrderItemStatus.Ready))
+            .ToList();
+
     private static void ValidateCourse(Course course)
     {
         if (!Enum.IsDefined(course))
@@ -333,17 +466,17 @@ public class Order : BaseEntity
             ?? throw new DomainException("Item not found on this order.");
 
     // The bill can never drop below what the guests have already paid.
-    private void EnsureBillStaysCovered(OrderItem item, decimal newItemTotal, string change)
+    private void EnsureBillStaysCovered(OrderItem dish, decimal newDishTotal, string change)
     {
-        if (item.IsPaid)
-            throw new DomainException($"{item.MenuItemName} has already been paid, so it can't be {change}. Refunds are not supported.");
+        if (dish.IsPaid)
+            throw new DomainException($"{dish.MenuItemName} has already been paid, so it can't be {change}. Refunds are not supported.");
 
-        var currentItemTotal = item.Status == OrderItemStatus.Cancelled ? 0 : item.TotalPrice;
-        var newTotal = TotalAmount - currentItemTotal + newItemTotal;
+        var currentDishTotal = dish.Status == OrderItemStatus.Cancelled ? 0 : WithSides(dish).Sum(i => i.TotalPrice);
+        var newTotal = TotalAmount - currentDishTotal + newDishTotal;
 
         if (newTotal < PaidAmount)
             throw new DomainException(
-                $"{item.MenuItemName} can't be {change}: the bill would drop to {Money(newTotal)}, below the {Money(PaidAmount)} already paid.");
+                $"{dish.MenuItemName} can't be {change}: the bill would drop to {Money(newTotal)}, below the {Money(PaidAmount)} already paid.");
     }
 
     private void EnsureNoPayments(string action)

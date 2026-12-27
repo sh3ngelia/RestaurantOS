@@ -9,12 +9,6 @@ namespace RestaurantOS.Application.Kitchen;
 
 public class KitchenService : IKitchenService
 {
-    private static readonly OrderItemStatus[] OpenAtStation =
-        [OrderItemStatus.Held, OrderItemStatus.Pending, OrderItemStatus.InProgress];
-
-    // A station is finished with a ready item, but the pass still has to send it out.
-    private static readonly OrderItemStatus[] OpenOnPass = [.. OpenAtStation, OrderItemStatus.Ready];
-
     private readonly IOrderRepository _orderRepository;
     private readonly ITableRepository _tableRepository;
     private readonly IStationRepository _stationRepository;
@@ -49,19 +43,19 @@ public class KitchenService : IKitchenService
                 ?? throw new NotFoundException("Station", id);
 
             EnsureCanView(station.Type);
-            return await BuildTicketsAsync(id, null, OpenAtStation, cancellationToken);
+            return await BuildTicketsAsync(new Screen(id, null), cancellationToken);
         }
 
         if (stationType is { } type)
         {
             EnsureCanView(type);
-            return await BuildTicketsAsync(null, type, OpenOnPass, cancellationToken);
+            return await BuildTicketsAsync(new Screen(null, type), cancellationToken);
         }
 
         if (!_currentUser.IsInRole(UserRole.Manager))
             throw new ForbiddenException("Only managers can view all stations at once.");
 
-        return await BuildTicketsAsync(null, null, OpenOnPass, cancellationToken);
+        return await BuildTicketsAsync(new Screen(null, null), cancellationToken);
     }
 
     public async Task<KitchenStatsResponse> GetStatsAsync(
@@ -101,48 +95,77 @@ public class KitchenService : IKitchenService
             throw new ForbiddenException($"Your role cannot view {type.ToString().ToLowerInvariant()} tickets.");
     }
 
-    private async Task<IReadOnlyList<KitchenTicketResponse>> BuildTicketsAsync(
-        Guid? stationId,
-        PreparationStation? stationType,
-        OrderItemStatus[] openStatuses,
-        CancellationToken cancellationToken)
+    // One station, or the pass of a station type. The pass of all stations has neither.
+    private sealed record Screen(Guid? StationId, PreparationStation? StationType)
     {
-        var orders = await _orderRepository.GetWithKitchenItemsAsync(stationId, stationType, cancellationToken);
+        public bool IsPass => StationId is null;
+
+        // A station is finished with a ready item, but the pass still has to send it out.
+        public bool IsOpen(OrderItem item) =>
+            item.Status is OrderItemStatus.Held or OrderItemStatus.Pending or OrderItemStatus.InProgress ||
+            (IsPass && item.Status == OrderItemStatus.Ready);
+
+        // Kitchens that never mark items ready are finished once the item is served.
+        public DateTime? FinishedAt(OrderItem item) => IsPass ? item.ServedAt : item.ReadyAt ?? item.ServedAt;
+
+        public bool Makes(OrderItem item) =>
+            (StationId is null || item.StationId == StationId) &&
+            (StationType is null || item.StationType == StationType);
+    }
+
+    // Dish is set for a side.
+    private sealed record TicketItem(OrderItem Item, IReadOnlyList<OrderItem> Sides, TicketItem? Dish = null, bool IsBelowDish = false);
+
+    private async Task<IReadOnlyList<KitchenTicketResponse>> BuildTicketsAsync(Screen screen, CancellationToken cancellationToken)
+    {
+        var orders = await _orderRepository.GetWithKitchenItemsAsync(screen.StationId, screen.StationType, cancellationToken);
         var tables = await _tableRepository.GetAllAsync(cancellationToken);
         var tableNumbers = tables.ToDictionary(t => t.Id, t => t.TableNumber);
         var staffNames = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id, u => u.FullName);
 
         return orders
-            .Select(order => (Order: order, Items: order.Items
-                .Where(i => i.RoundNumber is not null &&
-                            (stationId is null || i.StationId == stationId) &&
-                            (stationType is null || i.StationType == stationType))
-                .ToList()))
-            .OrderBy(ticket => OpenSince(ticket.Items, openStatuses))
+            .Select(order => (Order: order, Items: ItemsOn(screen, order)))
+            .OrderBy(ticket => OpenSince(ticket.Items, screen))
             .ThenBy(ticket => ticket.Order.OrderNumber)
-            .Select(ticket => ToTicket(ticket.Order, ticket.Items, openStatuses, tableNumbers, staffNames))
+            .Select(ticket => ToTicket(ticket.Order, ticket.Items, screen, tableNumbers, staffNames))
             .ToList();
     }
 
+    // The pass sends a dish out with all its sides, so it also shows a side that the other pass makes.
+    private static List<TicketItem> ItemsOn(Screen screen, Order order) =>
+        order.Dishes()
+            .Where(dish => dish.RoundNumber is not null)
+            .SelectMany(dish =>
+            {
+                var ticketDish = new TicketItem(dish, order.SidesOf(dish).ToList());
+                var areBelowDish = screen.IsPass && screen.Makes(dish);
+
+                return ticketDish.Sides
+                    .Select(side => new TicketItem(side, [], ticketDish, areBelowDish))
+                    .Prepend(ticketDish);
+            })
+            .Where(i => i.IsBelowDish || screen.Makes(i.Item))
+            .ToList();
+
     // A round that arrived while older items were still open doesn't move the ticket, not even once those
     // are done. One that arrived on a finished ticket puts it behind the tables already waiting.
-    private static DateTime OpenSince(IReadOnlyList<OrderItem> items, OrderItemStatus[] openStatuses) =>
+    private static DateTime OpenSince(IReadOnlyList<TicketItem> items, Screen screen) =>
         items
-            .Select(i => i.SentAt!.Value)
+            .Select(i => i.Item.SentAt!.Value)
             .Distinct()
             .OrderDescending()
             .First(sentAt => !items.Any(i =>
-                i.SentAt < sentAt && (openStatuses.Contains(i.Status) || i.ReadyAt > sentAt)));
+                i.Item.SentAt < sentAt && (screen.IsOpen(i.Item) || screen.FinishedAt(i.Item) > sentAt)));
 
     private static KitchenTicketResponse ToTicket(
         Order order,
-        IReadOnlyList<OrderItem> items,
-        OrderItemStatus[] openStatuses,
+        IReadOnlyList<TicketItem> items,
+        Screen screen,
         Dictionary<Guid, int> tableNumbers,
         Dictionary<Guid, string> staffNames)
     {
         // Not always round 1: that one may have been drinks only, which the kitchen never saw.
-        var firstRound = items.Min(i => i.RoundNumber!.Value);
+        var firstRound = items.Min(i => i.Item.RoundNumber!.Value);
         int? tableNumber = order.TableId is { } id && tableNumbers.TryGetValue(id, out var n) ? n : null;
 
         return new KitchenTicketResponse(
@@ -152,35 +175,69 @@ public class KitchenService : IKitchenService
             order.WaiterId is { } waiterId ? staffNames.GetValueOrDefault(waiterId) : null,
             order.CurrentCourse,
             order.NextCourse,
-            items.Where(i => openStatuses.Contains(i.Status)).Min(i => i.FiredAt),
+            items.Where(i => screen.IsOpen(i.Item)).Min(i => i.Item.FiredAt),
             items
-                .OrderBy(i => i.RoundNumber)
-                .ThenBy(i => i.Course)
-                .ThenBy(i => i.CreatedAt)
-                .GroupBy(i => (i.RoundNumber, i.Course, i.MenuItemId, i.MenuItemName, i.StationId, i.Notes, i.Allergens, i.SeatNumber, i.Status))
-                .Select(group => ToLine(group.ToList(), firstRound))
+                .Where(i => !i.IsBelowDish)
+                .OrderBy(i => i.Item.RoundNumber)
+                .ThenBy(i => i.Item.Course)
+                .GroupBy(LineKey)
+                .SelectMany(line => items
+                    .Where(i => i.IsBelowDish && line.Contains(i.Dish))
+                    .GroupBy(LineKey)
+                    .Prepend(line))
+                .Select(line => ToLine(line.ToList(), firstRound))
                 .ToList());
     }
 
-    private static KitchenTicketItemResponse ToLine(IReadOnlyList<OrderItem> identical, int firstRound)
+    // Items with the same key share a line. For a side only the name of its dish counts, since the mash
+    // is the same for a rare and a medium steak.
+    private static string LineKey(TicketItem ticketItem)
     {
-        var item = identical[0];
+        var (item, sides, dish, _) = ticketItem;
+
+        return string.Join('\n',
+        [
+            item.RoundNumber,
+            item.Course,
+            item.MenuItemId,
+            item.MenuItemName,
+            item.StationId,
+            item.Allergens,
+            item.SeatNumber,
+            item.Status,
+            NotesFor(ticketItem),
+            .. item.Options.Select(o => $"+ {o.Name} {o.Allergens}"),
+            .. sides.Select(s => $"+ {s.MenuItemId} {s.MenuItemName}"),
+            dish is null ? null : $"for {dish.Item.MenuItemName}"
+        ]);
+    }
+
+    // The note of a dish can name an allergy, so whoever makes its side alone must see it too.
+    private static string? NotesFor(TicketItem item) => item.IsBelowDish ? null : (item.Dish ?? item).Item.Notes;
+
+    private static KitchenTicketItemResponse ToLine(IReadOnlyList<TicketItem> identical, int firstRound)
+    {
+        var (item, sides, dish, isBelowDish) = identical[0];
         var roundNumber = item.RoundNumber!.Value;
 
         return new KitchenTicketItemResponse(
-            identical.Select(i => i.Id).ToList(),
+            identical.Select(i => i.Item.Id).ToList(),
             item.MenuItemName,
-            identical.Sum(i => i.Quantity),
+            identical.Sum(i => i.Item.Quantity),
             item.Course,
             item.SeatNumber,
-            item.Notes,
+            NotesFor(identical[0]),
             item.Allergens.ToList(),
             item.Status,
             item.StationId,
             item.StationName,
+            item.StationType,
             roundNumber,
             item.SentAt!.Value,
             roundNumber > firstRound && item.Status is OrderItemStatus.Held or OrderItemStatus.Pending,
-            identical.Min(i => i.FiredAt));
+            identical.Min(i => i.Item.FiredAt),
+            item.Options.Select(o => new KitchenOptionResponse(o.Name, o.Allergens.ToList(), o.IsVariant)).ToList(),
+            sides.Select(s => new KitchenSideResponse(s.MenuItemName, s.StationName)).ToList(),
+            dish is null ? null : new KitchenSideOfResponse(dish.Item.MenuItemName, isBelowDish));
     }
 }

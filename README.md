@@ -38,9 +38,10 @@ Every role has its own dashboard and only the modules it needs. Permissions are 
 - **Reservations:** day view, double-booking protection (a booking blocks its table for two hours), capacity checks, confirm / seat / reschedule / cancel, and no-show (only once the booking time has passed).
 - **Tables:** live floor plan. A table turns *Reserved* automatically 45 minutes before a booking and is held for up to 20 minutes for late guests. Hosts can also hold a table manually.
 - **Orders:** an order is an open tab sent in rounds. Items belong to numbered courses, 1 to 6, and each menu category has its default course. Later courses wait until they are fired ("Fire course 2"), while drinks go to the bar straight away. Waiters can seat walk-ins simply by starting an order.
+- **Options and sides:** a dish can ask for a doneness, sauces or a side, with minimum and maximum choices and surcharges. An instruction such as "Medium" is made with the dish. A prepared side is a dish of its own, made at its own station: the pass and the waiter see it together with its dish, and the dish is ready when all its parts are.
 - **Paying:** the waiter takes the payment at the table, splits the bill if the guests want, prints the receipt and closes the order once everything is served and paid.
 - **Kitchen and bar displays:** each station sees only its own tickets, with timers, allergens, upcoming held courses and an *All day* count per dish. The kitchen pass sees every kitchen item and can fire the next course. When food is ready, the waiter gets a notification instantly.
-- **Menu:** categories, dishes, prices, the 14 EU allergens (LMIV) and configurable stations (Grill, Cold, Pastry, Bar, ...). Kitchen and bar can mark items on their own side as sold out.
+- **Menu:** categories, dishes, prices, option groups that several dishes can share, the 14 EU allergens (LMIV) and configurable stations (Grill, Cold, Pastry, Bar, ...). Kitchen and bar can mark items on their own side as sold out.
 - **Staff:** create accounts, change roles, deactivate, reset passwords.
 - **Dashboard:** live numbers per role: covers tonight, tables seated, open tickets, items sold out, average ticket time, checks settled, net sales, average check.
 
@@ -57,7 +58,8 @@ The receipts are demo receipts without a TSE signature (KassenSichV), so the app
 
 ### Business rules enforced on the server
 
-- An item that was 86'd after the waiter added it can't be sent to the kitchen.
+- An item that was 86'd after the waiter added it can't be sent to the kitchen. The same goes for a dish whose side was 86'd.
+- A dish with a required choice can't be ordered without it, and a side can't be changed, cancelled or paid apart from its dish.
 - A table with an open order can't be cleared; a table with upcoming bookings can't be deleted.
 - Once items have been sent, an order can't be cancelled. A manager can void it, with a reason.
 - An order closes only when it is fully paid. An order with payments can't be cancelled or voided, and a closed order can't change any more: no items, prices or payments.
@@ -99,10 +101,11 @@ flowchart LR
 - **Rich domain model.** Entities protect their own rules: private setters, and state changes only through methods that check them. `Order` is an aggregate root; order items are only changed through it.
 - **Repository and Unit of Work.** One `SaveChangesAsync` per use case, so changes that belong together commit together (for example, a guest arrives: the reservation and the table change in one transaction).
 - **DTOs everywhere.** Entities never leave the API, so password hashes and internal fields are never exposed.
-- **Snapshot pattern.** Order lines store the price, name, station and allergens at the moment of ordering, so editing the menu never changes past bills.
+- **Snapshot pattern.** Order lines store the price, name, station, allergens and chosen options at the moment of ordering, so editing the menu never changes past bills.
 - **VAT rate snapshotted per line.** Each order item stores its VAT rate when it is ordered, so a later change to the menu or to the rate never changes a past receipt.
 - **VAT rounded per receipt.** Each receipt rounds its VAT once per rate. The daily report is the sum of those receipts, not a new calculation from the day's gross, so it matches the receipts to the cent.
 - **Payments inside the Order aggregate.** Payments are taken through `Order`, which checks each one against what is still open, so the paid amount can never exceed the total.
+- **A prepared side is its own order item**, linked to its dish. It has its own station, status and VAT rate, so the kitchen, the receipt and the daily report treat it like any other item, and only the rules in `Order` know that the two belong together.
 - **Derived state.** *Reserved* on the floor plan is calculated from upcoming bookings instead of being stored, so it can't get out of sync.
 - **Real-time updates as signals.** SignalR only says that something changed (`OrderChanged`, `FloorChanged`, `MenuChanged`, `ItemReady`), and screens reload the data over REST. A missed message can't leave a screen showing wrong data. Connections are grouped per station, kitchen pass and floor.
 - **Authorization on the server.** Role checks on every endpoint, plus per-station rules in the services. Hiding a button in the UI is never the only protection.

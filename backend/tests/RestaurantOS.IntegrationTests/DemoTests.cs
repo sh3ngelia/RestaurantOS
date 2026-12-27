@@ -23,7 +23,10 @@ public class DemoTests : ApiTestBase
         ["Users"] = 7,
         ["Stations"] = 6,
         ["MenuCategories"] = 5,
-        ["MenuItems"] = 16,
+        ["MenuItems"] = 22,
+        ["OptionGroups"] = 3,
+        ["MenuOptions"] = 12,
+        ["MenuItemOptionGroups"] = 9,
         ["Tables"] = 8,
         ["TipPools"] = 1
     };
@@ -100,6 +103,19 @@ public class DemoTests : ApiTestBase
         Assert.True(open.ClosedOrders > 0);
         Assert.NotEmpty(open.Vat);
         Assert.Equal(0, monday.ClosedOrders);
+    }
+
+    [Fact]
+    public async Task History_AfterDemoReset_HasSteaksWithDonenessAndASideFromAnotherStation()
+    {
+        using var scope = Factory.Demo.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RestaurantDbContext>();
+
+        var items = await db.OrderItems.AsNoTracking().ToListAsync();
+
+        var dishes = items.ToDictionary(i => i.Id);
+        Assert.Contains(items, i => i.Options.Any(o => o.IsVariant) && i.Options.Any(o => o.Surcharge > 0));
+        Assert.Contains(items, i => i.ParentItemId is { } dishId && dishes[dishId].StationId != i.StationId);
     }
 
     [Fact]

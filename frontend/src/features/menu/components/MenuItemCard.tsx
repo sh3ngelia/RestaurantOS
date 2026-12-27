@@ -76,6 +76,10 @@ export function MenuItemCard({ item, permissions, onEdit, onDelete }: MenuItemCa
 
       <AllergenBadges allergens={item.allergens} className="mt-2" />
 
+      {item.optionGroups.length > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">Options: {item.optionGroups.map((g) => g.name).join(', ')}</p>
+      )}
+
       {hasFooter && (
         <div className="mt-auto pt-3">
           <div className="flex min-h-8 items-center justify-between gap-2 border-t border-border pt-2">

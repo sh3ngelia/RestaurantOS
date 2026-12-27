@@ -18,6 +18,7 @@ public class MenuItemRepository : IMenuItemRepository
         return await _context.MenuItems
             .Include(mi => mi.Category)
             .Include(mi => mi.Station)
+            .WithOptionGroups()
             .FirstOrDefaultAsync(mi => mi.Id == id, cancellationToken);
     }
 
@@ -27,7 +28,7 @@ public class MenuItemRepository : IMenuItemRepository
             .AsNoTracking()
             .Include(mi => mi.Category)
             .Include(mi => mi.Station)
-            .AsQueryable();
+            .WithOptionGroups();
 
         if (categoryId.HasValue)
             query = query.Where(mi => mi.CategoryId == categoryId.Value);
@@ -35,6 +36,17 @@ public class MenuItemRepository : IMenuItemRepository
         return await query
             .OrderBy(mi => mi.Category.DisplayOrder)
             .ThenBy(mi => mi.Name)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MenuItem>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        var idArray = ids.ToArray();
+        return await _context.MenuItems
+            .Include(mi => mi.Category)
+            .Include(mi => mi.Station)
+            .WithOptionGroups()
+            .Where(mi => idArray.Contains(mi.Id))
             .ToListAsync(cancellationToken);
     }
 
@@ -67,4 +79,14 @@ public class MenuItemRepository : IMenuItemRepository
     {
         _context.MenuItems.Add(item);
     }
+}
+
+internal static class MenuItemQueries
+{
+    // With the category and station of each side: an ordered side copies its VAT rate and station from them.
+    public static IQueryable<MenuItem> WithOptionGroups(this IQueryable<MenuItem> items) =>
+        items
+            .Include(mi => mi.OptionGroups).ThenInclude(g => g.Options).ThenInclude(o => o.Side!.Category)
+            .Include(mi => mi.OptionGroups).ThenInclude(g => g.Options).ThenInclude(o => o.Side!.Station)
+            .AsSplitQuery();
 }

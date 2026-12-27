@@ -12,6 +12,7 @@ public class MenuItemService : IMenuItemService
     private readonly IMenuItemRepository _itemRepository;
     private readonly IMenuCategoryRepository _categoryRepository;
     private readonly IStationRepository _stationRepository;
+    private readonly IOptionGroupRepository _groupRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IKitchenNotifier _notifier;
     private readonly IValidator<CreateMenuItemRequest> _createValidator;
@@ -23,6 +24,7 @@ public class MenuItemService : IMenuItemService
         IMenuItemRepository itemRepository,
         IMenuCategoryRepository categoryRepository,
         IStationRepository stationRepository,
+        IOptionGroupRepository groupRepository,
         IUnitOfWork unitOfWork,
         IKitchenNotifier notifier,
         IValidator<CreateMenuItemRequest> createValidator,
@@ -33,6 +35,7 @@ public class MenuItemService : IMenuItemService
         _itemRepository = itemRepository;
         _categoryRepository = categoryRepository;
         _stationRepository = stationRepository;
+        _groupRepository = groupRepository;
         _unitOfWork = unitOfWork;
         _notifier = notifier;
         _createValidator = createValidator;
@@ -76,6 +79,7 @@ public class MenuItemService : IMenuItemService
             request.PreparationTimeInMinutes,
             request.Allergens.ToFlags());
 
+        await SetOptionGroupsAsync(item, request.OptionGroupIds, cancellationToken);
         _itemRepository.Add(item);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -111,6 +115,7 @@ public class MenuItemService : IMenuItemService
             request.StationId,
             request.PreparationTimeInMinutes,
             request.Allergens.ToFlags());
+        await SetOptionGroupsAsync(item, request.OptionGroupIds, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.MenuChangedAsync(cancellationToken);
@@ -164,12 +169,38 @@ public class MenuItemService : IMenuItemService
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await GetItemOrThrowAsync(id, cancellationToken);
+
+        var offering = await _groupRepository.GetNamesOfferingAsync([item.Id], cancellationToken);
+        if (offering.Count > 0)
+            throw new ConflictException($"Cannot delete {item.Name}: it is a side in {string.Join(", ", offering)}. Remove it there first.");
+
         item.SoftDelete();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.MenuChangedAsync(cancellationToken);
     }
 
+
+    private async Task SetOptionGroupsAsync(MenuItem item, IReadOnlyList<Guid>? groupIds, CancellationToken cancellationToken)
+    {
+        if (groupIds is null)
+            return;
+
+        var groups = await _groupRepository.GetByIdsAsync(groupIds, cancellationToken);
+        if (groupIds.Except(groups.Select(g => g.Id)).Select(id => (Guid?)id).FirstOrDefault() is { } missing)
+            throw new NotFoundException("Option group", missing);
+
+        // Nobody is asked about the options of a side, so a required group could never be answered.
+        if (groups.FirstOrDefault(g => g.IsRequired) is { } required)
+        {
+            var offering = await _groupRepository.GetNamesOfferingAsync([item.Id], cancellationToken);
+            if (offering.Count > 0)
+                throw new ConflictException(
+                    $"{item.Name} is a side in {string.Join(", ", offering)}, so it can't use the required group '{required.Name}'.");
+        }
+
+        item.SetOptionGroups(groups);
+    }
 
     private async Task<MenuItem> GetItemOrThrowAsync(Guid id, CancellationToken cancellationToken) =>
         await _itemRepository.GetByIdAsync(id, cancellationToken)

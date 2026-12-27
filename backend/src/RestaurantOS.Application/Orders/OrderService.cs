@@ -116,7 +116,7 @@ public class OrderService : IOrderService
         var menuItem = await _menuItemRepository.GetByIdAsync(request.MenuItemId, cancellationToken)
             ?? throw new NotFoundException("Menu item", request.MenuItemId);
 
-        order.AddItem(menuItem, request.Quantity, request.Course, request.Notes, request.SeatNumber);
+        order.AddItem(menuItem, request.Quantity, request.Course, request.Notes, request.SeatNumber, request.OptionIds);
 
         
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -135,9 +135,20 @@ public class OrderService : IOrderService
     public async Task<OrderResponse> UpdateItemAsync(Guid orderId, Guid itemId, UpdateOrderItemRequest request, CancellationToken cancellationToken = default)
     {
         await _updateItemValidator.ValidateAndThrowAsync(request, cancellationToken);
-        return await ChangeAsync(
-            orderId,
-            o => o.UpdateItem(itemId, request.Quantity, request.Course, request.Notes, request.SeatNumber),
+        var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
+
+        if (request.OptionIds is not { } optionIds || order.Items.FirstOrDefault(i => i.Id == itemId) is not { } item)
+            return await ApplyAsync(
+                order,
+                o => o.UpdateItem(itemId, request.Quantity, request.Course, request.Notes, request.SeatNumber),
+                cancellationToken);
+
+        var menuItem = await _menuItemRepository.GetByIdAsync(item.MenuItemId, cancellationToken)
+            ?? throw new NotFoundException("Menu item", item.MenuItemId);
+
+        return await ApplyAsync(
+            order,
+            o => o.UpdateItem(itemId, request.Quantity, request.Course, request.Notes, request.SeatNumber, menuItem, optionIds),
             cancellationToken);
     }
 
@@ -171,14 +182,14 @@ public class OrderService : IOrderService
     public async Task<OrderResponse> MarkItemReadyAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default)
     {
         var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
-        order.MarkItemReady(itemId, _timeProvider.GetUtcNow().UtcDateTime);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        OrderItem? dish = null;
+        var response = await ApplyAsync(
+            order,
+            o => dish = o.MarkItemReady(itemId, _timeProvider.GetUtcNow().UtcDateTime),
+            cancellationToken);
 
-        var response = await ToResponseAsync(order, cancellationToken);
-        var item = order.Items.First(i => i.Id == itemId);
-
-        await _kitchenNotifier.OrderChangedAsync(order.Id, order.Items.Select(i => i.StationId), cancellationToken);
-        await _kitchenNotifier.ItemReadyAsync(order.Id, response.TableNumber, item.MenuItemName, cancellationToken);
+        if (dish is not null)
+            await _kitchenNotifier.ItemReadyAsync(order.Id, response.TableNumber, dish.MenuItemName, cancellationToken);
 
         return response;
     }
@@ -202,15 +213,16 @@ public class OrderService : IOrderService
     }
 
     public Task<OrderResponse> MarkItemServedAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, o => o.MarkItemServed(itemId), cancellationToken);
+        ChangeAsync(orderId, o => o.MarkItemServed(itemId, _timeProvider.GetUtcNow().UtcDateTime), cancellationToken);
 
     public async Task<OrderResponse> UndoItemReadyAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default)
     {
         var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
-        var response = await ApplyAsync(order, o => o.UndoItemReady(itemId), cancellationToken);
-        var item = order.Items.First(i => i.Id == itemId);
+        OrderItem? dish = null;
+        var response = await ApplyAsync(order, o => dish = o.UndoItemReady(itemId), cancellationToken);
 
-        await _kitchenNotifier.ItemReadyUndoneAsync(order.Id, response.TableNumber, item.MenuItemName, cancellationToken);
+        if (dish is not null)
+            await _kitchenNotifier.ItemReadyUndoneAsync(order.Id, response.TableNumber, dish.MenuItemName, cancellationToken);
 
         return response;
     }

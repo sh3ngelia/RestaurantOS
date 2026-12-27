@@ -22,6 +22,21 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MenuItemOptionGroups", b =>
+                {
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OptionGroupId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("MenuItemId", "OptionGroupId");
+
+                    b.HasIndex("OptionGroupId");
+
+                    b.ToTable("MenuItemOptionGroups");
+                });
+
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Customer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -230,6 +245,92 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.ToTable("MenuItems", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantOS.Domain.Entities.MenuOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Allergens")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("OptionGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SideId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Surcharge")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OptionGroupId");
+
+                    b.HasIndex("SideId");
+
+                    b.ToTable("MenuOptions", (string)null);
+                });
+
+            modelBuilder.Entity("RestaurantOS.Domain.Entities.OptionGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("MaxChoices")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinChoices")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("OptionGroups", (string)null);
+                });
+
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -332,6 +433,9 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("MenuItemId")
                         .HasColumnType("uuid");
 
@@ -345,6 +449,9 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)");
 
                     b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ParentItemId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("PaymentId")
@@ -364,6 +471,12 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("SentAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ServedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SideOptionId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("StationId")
                         .HasColumnType("uuid");
@@ -398,6 +511,8 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.HasIndex("MenuItemId");
 
                     b.HasIndex("OrderId");
+
+                    b.HasIndex("ParentItemId");
 
                     b.HasIndex("PaymentId");
 
@@ -832,6 +947,21 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("MenuItemOptionGroups", b =>
+                {
+                    b.HasOne("RestaurantOS.Domain.Entities.MenuItem", null)
+                        .WithMany()
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOS.Domain.Entities.OptionGroup", null)
+                        .WithMany()
+                        .HasForeignKey("OptionGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RestaurantOS.Domain.Entities.MenuItem", b =>
                 {
                     b.HasOne("RestaurantOS.Domain.Entities.MenuCategory", "Category")
@@ -849,6 +979,22 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("Station");
+                });
+
+            modelBuilder.Entity("RestaurantOS.Domain.Entities.MenuOption", b =>
+                {
+                    b.HasOne("RestaurantOS.Domain.Entities.OptionGroup", null)
+                        .WithMany("Options")
+                        .HasForeignKey("OptionGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantOS.Domain.Entities.MenuItem", "Side")
+                        .WithMany()
+                        .HasForeignKey("SideId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Side");
                 });
 
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Order", b =>
@@ -883,12 +1029,49 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("RestaurantOS.Domain.Entities.OrderItem", null)
+                        .WithMany()
+                        .HasForeignKey("ParentItemId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("RestaurantOS.Domain.Entities.Payment", null)
                         .WithMany()
                         .HasForeignKey("PaymentId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.OwnsMany("RestaurantOS.Domain.Entities.OrderItemOption", "Options", b1 =>
+                        {
+                            b1.Property<Guid>("OrderItemId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<int>("Allergens");
+
+                            b1.Property<bool>("IsVariant");
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1.Property<Guid>("OptionId");
+
+                            b1.Property<decimal>("Surcharge");
+
+                            b1.HasKey("OrderItemId", "__synthesizedOrdinal");
+
+                            b1.ToTable("OrderItems");
+
+                            b1
+                                .ToJson("Options")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrderItemId");
+                        });
+
                     b.Navigation("MenuItem");
+
+                    b.Navigation("Options");
                 });
 
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Payment", b =>
@@ -960,6 +1143,11 @@ namespace RestaurantOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantOS.Domain.Entities.OptionGroup", b =>
+                {
+                    b.Navigation("Options");
                 });
 
             modelBuilder.Entity("RestaurantOS.Domain.Entities.Order", b =>

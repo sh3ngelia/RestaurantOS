@@ -7,6 +7,7 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { KitchenDisplayPage } from '@/features/kitchen/KitchenDisplayPage'
 import { NotFoundPage } from '@/features/errors/NotFoundPage'
 import { MenuPage } from '@/features/menu/MenuPage'
+import { OptionGroupsPage } from '@/features/menu/OptionGroupsPage'
 import { ModulePage } from '@/features/modules/ModulePage'
 import { ModuleRoute } from '@/features/modules/ModuleRoute'
 import { StaffPage } from '@/features/staff/StaffPage'
@@ -108,6 +109,16 @@ export const router = createBrowserRouter([
                 element: (
                   <ModuleRoute id="menu">
                     <MenuPage />
+                  </ModuleRoute>
+                ),
+              },
+              {
+                path: 'm/menu/options',
+                element: (
+                  <ModuleRoute id="menu">
+                    <RequireRole roles={['Manager']}>
+                      <OptionGroupsPage />
+                    </RequireRole>
                   </ModuleRoute>
                 ),
               },

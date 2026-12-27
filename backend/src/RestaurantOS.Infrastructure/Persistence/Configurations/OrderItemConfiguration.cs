@@ -25,7 +25,19 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.Property(oi => oi.Notes)
             .HasMaxLength(500);
 
+        builder.Ignore(oi => oi.UnitTotal);
         builder.Ignore(oi => oi.TotalPrice);
+        builder.Ignore(oi => oi.IsSide);
+
+        // In the item's own row, so a query that forgets an Include can't lose a surcharge from the total.
+        builder.OwnsMany(oi => oi.Options, options => options.ToJson());
+        builder.Navigation(oi => oi.Options)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasOne<OrderItem>()
+            .WithMany()
+            .HasForeignKey(oi => oi.ParentItemId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.Property(oi => oi.MenuItemName)
             .IsRequired()

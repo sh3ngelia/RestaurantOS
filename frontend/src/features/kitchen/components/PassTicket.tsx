@@ -2,6 +2,7 @@ import { Flame, LoaderCircle } from 'lucide-react'
 
 import type { KitchenTicket } from '@/api/kitchen'
 import type { Course } from '@/api/orders'
+import type { StationType } from '@/api/stations'
 import { Button } from '@/components/ui/button'
 import { notifyOrderError, useOrder } from '@/features/orders/hooks'
 import { courseLabel, lastCourseReady } from '@/features/orders/rules'
@@ -12,6 +13,8 @@ import { TicketRounds } from './TicketRounds'
 
 interface PassTicketProps extends TicketMarks {
   ticket: KitchenTicket
+  /** The pass's station type; null on the one for every station. */
+  type: StationType | null
   now: Date
   /** The people who own this type of station, and Managers, may mark items ready and take that back. */
   canAdvance: boolean
@@ -26,7 +29,7 @@ interface PassTicketProps extends TicketMarks {
  * held courses still to fire, with how long ago the course before them was ready. Served and cancelled
  * items stay on it until the order is closed.
  */
-export function PassTicket({ ticket, now, canAdvance, canFire, inFlight, onAdvance, ...marks }: PassTicketProps) {
+export function PassTicket({ ticket, type, now, canAdvance, canFire, inFlight, onAdvance, ...marks }: PassTicketProps) {
   const canGo = ticketRounds(ticket, 'pass').some((round) => readyCourses(round.items).length > 0)
   // Nothing on a bar screen is ever on hold, even when the kitchen's part of the order is.
   const heldCourse = ticket.items.some(isHeld) ? ticket.nextCourse : null
@@ -46,6 +49,7 @@ export function PassTicket({ ticket, now, canAdvance, canFire, inFlight, onAdvan
         now={now}
         pinned={marks.pinned}
         inFlight={inFlight}
+        type={type}
         onAdvance={canAdvance ? onAdvance : undefined}
       />
     </TicketFrame>

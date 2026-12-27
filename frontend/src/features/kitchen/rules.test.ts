@@ -72,8 +72,8 @@ test('Make now adds up fired, unfinished items across tables', () => {
   ]
 
   assert.deepEqual(summariseDishes(tickets).makeNow, [
-    { name: 'Khinkali', total: 5, cooking: 3, tables: [1, 2] },
-    { name: 'Pkhali', total: 1, cooking: 0, tables: [2] },
+    { name: 'Khinkali', total: 5, cooking: 3, tables: [1, 2], variants: [] },
+    { name: 'Pkhali', total: 1, cooking: 0, tables: [2], variants: [] },
   ])
 })
 
@@ -88,8 +88,39 @@ test('Prepare next counts only the course each order fires next', () => {
 
   const { prepareNext } = summariseDishes(tickets)
 
-  assert.deepEqual(prepareNext, [{ name: 'Mtsvadi', total: 2, cooking: 0, tables: [1, null] }])
+  assert.deepEqual(prepareNext, [{ name: 'Mtsvadi', total: 2, cooking: 0, tables: [1, null], variants: [] }])
   assert.deepEqual(prepareNext.map(tableList), ['Table 1, takeaway'])
+})
+
+const steak = (doneness: string, quantity = 1) =>
+  line({ name: 'Rib Eye', quantity, options: [{ name: doneness, allergens: [], isVariant: true }, { name: 'Pepper Sauce', allergens: [], isVariant: false }] })
+
+test('steaks are counted by doneness, not by sauce', () => {
+  const tickets = [ticket('a', [steak('Rare'), steak('Medium')]), ticket('b', [steak('Medium')])]
+
+  const [dish] = summariseDishes(tickets).makeNow
+
+  assert.equal(dish?.total, 3)
+  assert.deepEqual(dish?.variants, [
+    { name: 'Medium', count: 2 },
+    { name: 'Rare', count: 1 },
+  ])
+})
+
+test('a side is counted with the same dish ordered on its own', () => {
+  const side = line({ name: 'Truffle Mash', sideOf: { dishName: 'Rib Eye', isBelowDish: false } })
+
+  const { makeNow } = summariseDishes([ticket('a', [side, line({ name: 'Truffle Mash', quantity: 2 })])])
+
+  assert.deepEqual(makeNow.map((d) => [d.name, d.total]), [['Truffle Mash', 3]])
+})
+
+test('the kitchen pass does not count a side that the bar makes', () => {
+  const wine = line({ name: 'Saperavi', stationType: 'Bar', sideOf: { dishName: 'Rib Eye', isBelowDish: true } })
+
+  const { makeNow } = summariseDishes([ticket('a', [steak('Rare'), wine])], 'Kitchen')
+
+  assert.deepEqual(makeNow.map((d) => d.name), ['Rib Eye'])
 })
 
 test('a picked dish is on the tickets that still have to make it', () => {

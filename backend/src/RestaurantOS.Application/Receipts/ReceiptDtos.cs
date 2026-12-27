@@ -19,7 +19,16 @@ public record ReceiptResponse(
     decimal TipAmount,
     string Notice);
 
-public record ReceiptLine(int Quantity, string Name, decimal UnitPrice, decimal Total, string VatLetter);
+public record ReceiptLine(
+    int Quantity,
+    string Name,
+    decimal UnitPrice,
+    decimal Total,
+    string VatLetter,
+    IReadOnlyList<ReceiptOption> Options);
+
+// Its price comes on top of the line above. Without a surcharge both amounts are 0 and only the name is printed.
+public record ReceiptOption(string Name, decimal UnitPrice, decimal Total, string VatLetter);
 
 public record ReceiptVatLine(string Letter, decimal Percent, decimal Net, decimal Vat, decimal Gross);
 

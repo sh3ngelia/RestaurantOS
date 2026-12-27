@@ -2,8 +2,11 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR.Client;
 using RestaurantOS.Application.Authentication;
+using RestaurantOS.Application.Kitchen;
 using RestaurantOS.Application.Menu;
 using RestaurantOS.Application.Orders;
 using RestaurantOS.Application.Stations;
@@ -132,4 +135,40 @@ public abstract class ApiTestBase
 
     protected static async Task<T> ReadAsync<T>(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<T>(Json))!;
+
+    protected sealed record ItemEvent(Guid OrderId, int? TableNumber, string ItemName);
+
+    // The test server has no real socket, so the hub is reached through its handler.
+    protected async Task<HubConnection> ConnectAsync(HttpClient signedIn)
+    {
+        var connection = new HubConnectionBuilder()
+            .WithUrl(new Uri(Factory.Server.BaseAddress, "hubs/kitchen"), options =>
+            {
+                options.Transports = HttpTransportType.LongPolling;
+                options.HttpMessageHandlerFactory = _ => Factory.Server.CreateHandler();
+                options.AccessTokenProvider = () => Task.FromResult(signedIn.DefaultRequestHeaders.Authorization!.Parameter);
+            })
+            .Build();
+
+        await connection.StartAsync();
+        return connection;
+    }
+
+    protected async Task<StationResponse> CreateKitchenStationAsync() =>
+        await PostAsync<StationResponse>(
+            await LoginAsync(Manager),
+            "/api/stations",
+            new CreateStationRequest($"Grill {Guid.NewGuid().ToString("N")[..6]}", PreparationStation.Kitchen, false, 50));
+
+    protected static Task<List<KitchenTicketResponse>> TicketsAsync(HttpClient kitchen, Guid orderId) =>
+        TicketsAsync(kitchen, "type=Kitchen", orderId);
+
+    protected static Task<List<KitchenTicketResponse>> StationTicketsAsync(HttpClient client, Guid stationId, Guid orderId) =>
+        TicketsAsync(client, $"stationId={stationId}", orderId);
+
+    protected static async Task<List<KitchenTicketResponse>> TicketsAsync(HttpClient client, string screen, Guid orderId)
+    {
+        var tickets = await client.GetFromJsonAsync<List<KitchenTicketResponse>>($"/api/kitchen/tickets?{screen}", Json);
+        return tickets!.Where(t => t.OrderId == orderId).ToList();
+    }
 }

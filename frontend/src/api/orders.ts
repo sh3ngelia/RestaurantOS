@@ -16,6 +16,15 @@ export type OrderType = 'DineIn' | 'Takeaway' | 'Delivery'
  */
 export type OrderItemStatus = 'Draft' | 'Held' | 'Pending' | 'InProgress' | 'Ready' | 'Served' | 'Cancelled'
 
+/** An instruction the guest chose, as it was when they ordered it. */
+export interface OrderItemOption {
+  optionId: string
+  name: string
+  surcharge: number
+  allergens: Allergen[]
+}
+
+/** A dish, or a prepared side that belongs to one. Sides come right after their dish. */
 export interface OrderItem {
   id: string
   menuItemId: string
@@ -39,6 +48,12 @@ export interface OrderItem {
   vatPercent: number
   /** Set when a payment by items covered this line. */
   paymentId: string | null
+  /** Their surcharges are in totalPrice, but not in unitPrice. */
+  options: OrderItemOption[]
+  /** The dish this is a side of. A side is changed, served, cancelled and paid with its dish only. */
+  parentItemId: string | null
+  /** The menu option a side was chosen as. */
+  sideOptionId: string | null
 }
 
 export interface Payment {
@@ -90,6 +105,15 @@ export interface ReceiptLine {
   unitPrice: number
   total: number
   vatLetter: string
+  options: ReceiptOption[]
+}
+
+/** On top of the line's total; 0 without a surcharge. */
+export interface ReceiptOption {
+  name: string
+  unitPrice: number
+  total: number
+  vatLetter: string
 }
 
 export interface ReceiptVatLine {
@@ -133,9 +157,10 @@ export interface AddItemInput {
   course: Course
   notes: string | null
   seatNumber: number | null
+  optionIds?: string[]
 }
 
-/** Everything that can still change on an unsent item. */
+/** Everything that can still change on an unsent item. Without optionIds the options stay as they are. */
 export type UpdateItemInput = Omit<AddItemInput, 'menuItemId'>
 
 /** Item-level actions exposed as POST /api/orders/{id}/items/{itemId}/{action}. */
@@ -154,6 +179,9 @@ function normalise(order: Order): Order {
     items: (order.items ?? []).map((item) => ({
       ...item,
       allergens: item.allergens ?? [],
+      options: item.options ?? [],
+      parentItemId: item.parentItemId ?? null,
+      sideOptionId: item.sideOptionId ?? null,
       firedAt: utc(item.firedAt),
       readyAt: utc(item.readyAt),
     })),

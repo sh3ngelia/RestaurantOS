@@ -18,6 +18,7 @@ import { formatElapsed, formatTime } from '@/lib/dates'
 import { segmentClass, segmentGroupClass } from '@/lib/controls'
 import { formatPrice } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { asksForChoice } from '@/features/menu/options'
 import { useRealtime } from '@/realtime/useRealtime'
 import { ItemSheet, type SheetTarget } from './components/ItemSheet'
 import { MenuBrowser } from './components/MenuBrowser'
@@ -45,7 +46,7 @@ type Pane = 'menu' | 'ticket'
 
 /**
  * The waiter's order screen: menu on the left, the live ticket on the right. On a phone they are two
- * tabs, a tap on a dish adds it, and the next step sits in a bar at the bottom.
+ * tabs, a tap adds a dish that needs no choice, and the next step sits in a bar at the bottom.
  */
 export function OrderPage() {
   const { orderId } = useParams()
@@ -329,7 +330,7 @@ export function OrderPage() {
           // Hidden rather than removed, so the search and the category survive a look at the order.
           <div className={cn(phone && pane !== 'menu' && 'hidden')}>
             <MenuBrowser
-              onPick={(dish) => (phone ? quickAdd.mutate(dish) : openSheet({ dish }))}
+              onPick={(dish) => (phone && !asksForChoice(dish) ? quickAdd.mutate(dish) : openSheet({ dish }))}
               quick={phone ? { unsent: unsentByDish, onEdit: (dish) => editLastAdded(dish.id) } : undefined}
             />
           </div>
@@ -337,7 +338,7 @@ export function OrderPage() {
         <Ticket
           order={order}
           permissions={permissions}
-          onEdit={phone ? (line) => openSheet({ line }) : undefined}
+          onEdit={(line) => openSheet({ line })}
           className={cn(
             'md:sticky md:top-[4.5rem] md:max-h-[calc(100dvh-5.5rem)]',
             phone && open && pane !== 'ticket' && 'hidden',

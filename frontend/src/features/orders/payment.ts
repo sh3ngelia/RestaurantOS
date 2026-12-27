@@ -1,4 +1,5 @@
 import type { Order } from '@/api/orders'
+import { dishesOf } from './options'
 
 /*
  * Bill arithmetic for the payment dialog. Everything is worked out in whole cents,
@@ -47,5 +48,5 @@ export const changeFor = (given: number, amount: number, tip: number) => fromCen
 
 export const tipToReach = (total: number, amount: number) => fromCents(toCents(total) - toCents(amount))
 
-/** Lines a guest can still pay for by item: not cancelled and not covered by an earlier payment by items. */
-export const unpaidItems = (order: Order) => order.items.filter((i) => i.status !== 'Cancelled' && i.paymentId === null)
+/** Dishes a guest can still pay for by item, each with its sides: not cancelled and not covered by an earlier payment by items. */
+export const unpaidItems = (order: Order) => dishesOf(order).filter((i) => i.status !== 'Cancelled' && i.paymentId === null)

@@ -21,7 +21,13 @@ public record OrderItemResponse(
     DateTime? ReadyAt,
     VatRate VatRate,
     decimal VatPercent,
-    Guid? PaymentId);
+    Guid? PaymentId,
+    IReadOnlyList<OrderItemOptionResponse> Options,
+    Guid? ParentItemId,
+    Guid? SideOptionId);
+
+// An instruction such as "Medium". A prepared side is an item of its own, right after the dish in ParentItemId.
+public record OrderItemOptionResponse(Guid OptionId, string Name, decimal Surcharge, IReadOnlyList<Allergen> Allergens);
 
 public record OrderResponse(
     Guid Id,
@@ -60,16 +66,19 @@ public record AddOrderItemRequest(
     int Quantity,
     Course Course,
     string? Notes,
-    int? SeatNumber);
+    int? SeatNumber,
+    IReadOnlyList<Guid>? OptionIds = null);
 
 public record UpdateOrderItemQuantityRequest(int Quantity);
 
 // Replaces everything that can still change on an unsent item; Notes and SeatNumber are cleared when null.
+// Without OptionIds the options stay as they are.
 public record UpdateOrderItemRequest(
     int Quantity,
     Course Course,
     string? Notes,
-    int? SeatNumber);
+    int? SeatNumber,
+    IReadOnlyList<Guid>? OptionIds = null);
 
 public record MarkItemsReadyRequest(IReadOnlyList<Guid> ItemIds);
 

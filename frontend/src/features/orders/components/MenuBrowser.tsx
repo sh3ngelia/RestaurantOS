@@ -1,11 +1,12 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Pencil, Plus, Search, SearchX, X } from 'lucide-react'
+import { ListPlus, Pencil, Plus, Search, SearchX, X } from 'lucide-react'
 
 import type { MenuItem } from '@/api/menu'
 import { AllergenBadges } from '@/components/AllergenBadges'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuCategories, useMenuItems } from '@/features/menu/hooks'
+import { asksForChoice } from '@/features/menu/options'
 import { STATION_ICONS } from '@/features/stations/icons'
 import { StatusChip } from '@/components/StatusChip'
 import { useTouchLayout } from '@/hooks/useMediaQuery'
@@ -21,8 +22,8 @@ const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '')
 interface MenuBrowserProps {
   onPick: (item: MenuItem) => void
   /**
-   * Phones: rows instead of cards, where a tap adds the dish straight away. `unsent` says how many of it
-   * wait to be sent, and onEdit opens the last of them.
+   * Phones: rows instead of cards, where a tap adds the dish straight away, unless it asks for a choice.
+   * `unsent` says how many of it wait to be sent, and onEdit opens the last of them.
    */
   quick?: { unsent: ReadonlyMap<string, number>; onEdit: (item: MenuItem) => void }
 }
@@ -157,13 +158,15 @@ interface MenuRowProps {
 /** A dish on a phone: the whole row adds one, the button beside it changes what was added. */
 function MenuRow({ item, unsent, onAdd, onEdit }: MenuRowProps) {
   const off = !item.isAvailable
+  const asks = asksForChoice(item)
+  const AddIcon = asks ? ListPlus : Plus
   return (
     <div className={cn('flex items-stretch', unsent > 0 && 'bg-status-attention/8')}>
       <button
         type="button"
         onClick={onAdd}
         disabled={off}
-        aria-label={`${pickLabel(item)}. ${unsent > 0 ? `${unsent} not sent. ` : ''}Add one`}
+        aria-label={`${pickLabel(item)}. ${unsent > 0 ? `${unsent} not sent. ` : ''}${asks ? 'Choose options' : 'Add one'}`}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left outline-none select-none active:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-not-allowed"
       >
         <span className="min-w-0 flex-1">
@@ -179,7 +182,7 @@ function MenuRow({ item, unsent, onAdd, onEdit }: MenuRowProps) {
         ) : (
           <>
             <span className="shrink-0 text-sm tabular-nums">{formatPrice(item.price)}</span>
-            {unsent === 0 && <Plus className="size-5 shrink-0 text-primary" aria-hidden="true" />}
+            {unsent === 0 && <AddIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />}
           </>
         )}
       </button>

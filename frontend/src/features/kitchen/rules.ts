@@ -120,8 +120,8 @@ export function ticketRounds(ticket: KitchenTicket, screen: ScreenKind): TicketR
   return [...rounds.values()].sort((a, b) => a.roundNumber - b.roundNumber)
 }
 
-/** Portions added after the first send that nobody has started yet. */
-export const newPortions = (ticket: KitchenTicket) => ticket.items.filter((i) => i.isNew).reduce((sum, i) => sum + i.quantity, 0)
+/** Portions added after the first send that nobody has started yet. A side below its dish isn't one more. */
+export const newPortions = (ticket: KitchenTicket) => ticket.items.filter((i) => i.isNew && !i.sideOf?.isBelowDish).reduce((sum, i) => sum + i.quantity, 0)
 
 /** Was on hold, its course has been fired since, and nobody has started it yet. */
 export const isJustFired = (item: KitchenTicketItem) => item.status === 'Pending' && item.firedAt !== null && item.firedAt > item.sentAt
@@ -184,6 +184,8 @@ export interface DishCount {
   cooking: number
   /** Where they go, in ticket order; null for a takeaway. */
   tables: (number | null)[]
+  /** "2 Medium, 1 Rare": how many of each doneness, the most common first. Empty for a dish without one. */
+  variants: { name: string; count: number }[]
 }
 
 export interface DishSummary {
@@ -195,11 +197,17 @@ export interface DishSummary {
 
 const isToMake = (item: KitchenTicketItem) => item.status === 'Pending' || item.status === 'InProgress'
 
-/** How many of each dish the tickets add up to, largest first, so a cook can make them in one go. */
-export function summariseDishes(tickets: readonly KitchenTicket[]): DishSummary {
+/** A pass shows a dish with all its sides, also the ones the other pass makes. Those are counted and made ready there. */
+export const isMadeHere = (item: KitchenTicketItem, type: StationType | null) => type === null || item.stationType === type
+
+/**
+ * How many of each dish the tickets add up to, largest first, so a cook can make them in one go.
+ * `type` is the pass's station type; null on every other screen.
+ */
+export function summariseDishes(tickets: readonly KitchenTicket[], type: StationType | null = null): DishSummary {
   return {
-    makeNow: countDishes(tickets, isToMake),
-    prepareNext: countDishes(tickets, (item, ticket) => isHeld(item) && item.course === ticket.nextCourse),
+    makeNow: countDishes(tickets, (item) => isMadeHere(item, type) && isToMake(item)),
+    prepareNext: countDishes(tickets, (item, ticket) => isMadeHere(item, type) && isHeld(item) && item.course === ticket.nextCourse),
   }
 }
 
@@ -207,14 +215,24 @@ function countDishes(tickets: readonly KitchenTicket[], counts: (item: KitchenTi
   const dishes = new Map<string, DishCount>()
   for (const ticket of tickets) {
     for (const item of ticket.items.filter((i) => counts(i, ticket))) {
-      const dish = dishes.get(item.name) ?? { name: item.name, total: 0, cooking: 0, tables: [] }
+      const dish = dishes.get(item.name) ?? { name: item.name, total: 0, cooking: 0, tables: [], variants: [] }
       dish.total += item.quantity
       if (!dish.tables.includes(ticket.tableNumber)) dish.tables.push(ticket.tableNumber)
       if (item.status === 'InProgress') dish.cooking += item.quantity
+      countVariant(dish, item)
       dishes.set(item.name, dish)
     }
   }
   return [...dishes.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+}
+
+function countVariant(dish: DishCount, item: KitchenTicketItem) {
+  const name = item.options.filter((o) => o.isVariant).map((o) => o.name).join(', ')
+  if (!name) return
+  const variant = dish.variants.find((v) => v.name === name)
+  if (variant) variant.count += item.quantity
+  else dish.variants.push({ name, count: item.quantity })
+  dish.variants.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
 /** "Table 9", "Tables 9, 12, takeaway". */

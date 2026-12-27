@@ -7,6 +7,12 @@ namespace RestaurantOS.Domain.Entities;
 public class OrderItem : BaseEntity
 {
     public Guid OrderId { get; private set; }
+    public int LineNumber { get; private set; }
+
+    // Only on a prepared side: the dish it belongs to and the option it was picked as.
+    public Guid? ParentItemId { get; private set; }
+    public Guid? SideOptionId { get; private set; }
+
     public Guid MenuItemId { get; private set; }
     public MenuItem MenuItem { get; private set; } = null!;
 
@@ -17,6 +23,9 @@ public class OrderItem : BaseEntity
     public VatRate VatRate { get; private set; }
     // The percentage is kept too, so old receipts stay correct if a rate changes.
     public decimal VatPercent { get; private set; }
+
+    private readonly List<OrderItemOption> _options = new();
+    public IReadOnlyList<OrderItemOption> Options => _options.AsReadOnly();
 
     // სადგური — ასევე snapshot
     public Guid StationId { get; private set; }
@@ -38,10 +47,11 @@ public class OrderItem : BaseEntity
     // სამზარეულოს ტაიმერებისა და სტატისტიკისთვის
     public DateTime? FiredAt { get; private set; }
     public DateTime? ReadyAt { get; private set; }
+    public DateTime? ServedAt { get; private set; }
 
     private OrderItem() { } // EF Core
 
-    internal OrderItem(Guid orderId, MenuItem menuItem, int quantity, Course course, string? notes, int? seatNumber)
+    internal OrderItem(Guid orderId, int lineNumber, MenuItem menuItem, int quantity, Course course, string? notes, int? seatNumber)
     {
         ValidateQuantity(quantity);
         ValidateSeatNumber(seatNumber);
@@ -53,6 +63,7 @@ public class OrderItem : BaseEntity
             throw new InvalidOperationException($"Menu item '{menuItem.Name}' was loaded without its Category.");
 
         OrderId = orderId;
+        LineNumber = lineNumber;
         MenuItemId = menuItem.Id;
         MenuItemName = menuItem.Name;
         UnitPrice = menuItem.Price;
@@ -72,7 +83,22 @@ public class OrderItem : BaseEntity
         Status = OrderItemStatus.Draft;
     }
 
-    public decimal TotalPrice => UnitPrice * Quantity;
+    internal OrderItem(OrderItem dish, int lineNumber, MenuOption option)
+        : this(dish.OrderId, lineNumber, option.Side!, dish.Quantity, dish.Course, notes: null, dish.SeatNumber)
+    {
+        ParentItemId = dish.Id;
+        SideOptionId = option.Id;
+        UnitPrice = option.Surcharge;
+        // They go out together, so a side from the bar waits for its dish.
+        FiresImmediately = dish.FiresImmediately;
+    }
+
+    // One portion with its instructions, but without its sides.
+    public decimal UnitTotal => UnitPrice + _options.Sum(o => o.Surcharge);
+
+    public decimal TotalPrice => UnitTotal * Quantity;
+
+    public bool IsSide => ParentItemId.HasValue;
 
     public bool IsActive => Status is not (OrderItemStatus.Served or OrderItemStatus.Cancelled);
 
@@ -108,6 +134,13 @@ public class OrderItem : BaseEntity
         Course = course;
         Notes = notes;
         SeatNumber = seatNumber;
+        MarkAsUpdated();
+    }
+
+    internal void SetOptions(IEnumerable<ChosenOption> chosen)
+    {
+        _options.Clear();
+        _options.AddRange(chosen.Where(c => !c.Option.IsSide).Select(c => new OrderItemOption(c)));
         MarkAsUpdated();
     }
 
@@ -160,12 +193,13 @@ public class OrderItem : BaseEntity
 
     // Kitchens that work from printed tickets never mark items ready. ReadyAt stays empty then, which keeps
     // the item out of the ticket times.
-    internal void MarkAsServed()
+    internal void MarkAsServed(DateTime utcNow)
     {
         if (Status is not (OrderItemStatus.Pending or OrderItemStatus.InProgress or OrderItemStatus.Ready))
             throw new DomainException("Only items that were fired to the kitchen or bar can be served.");
 
         Status = OrderItemStatus.Served;
+        ServedAt = utcNow;
         MarkAsUpdated();
     }
 
@@ -185,6 +219,7 @@ public class OrderItem : BaseEntity
             throw new DomainException("Only served items can be set back to ready.");
 
         Status = OrderItemStatus.Ready;
+        ServedAt = null;
         MarkAsUpdated();
     }
 
@@ -203,8 +238,8 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
-    // Used when a manager voids the whole order: Ready items are cancelled too,
-    // Served items stay on record.
+    // Used when a manager voids the whole order, and for the sides of a cancelled dish:
+    // Ready items are cancelled too, Served items stay on record.
     internal void Void()
     {
         if (Status is OrderItemStatus.Served or OrderItemStatus.Cancelled)

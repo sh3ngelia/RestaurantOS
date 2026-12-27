@@ -14,6 +14,7 @@ import {
 } from '@/api/orders'
 import { reportKeys } from '@/api/reports'
 import { tableKeys } from '@/api/tables'
+import { unitTotal } from './options'
 import { orderTotal, plainDraft } from './rules'
 
 /**
@@ -169,6 +170,7 @@ export type OrderAction =
   | { type: 'send' }
   | { type: 'fireNext' }
   | { type: 'item'; itemId: string; action: ItemAction }
+  | { type: 'ready'; itemIds: string[] }
   | { type: 'close' }
   | { type: 'cancel' }
   | { type: 'void'; reason: string }
@@ -185,12 +187,14 @@ function predict(order: Order, action: OrderAction): Order | null {
       next = {
         ...order,
         items: order.items.map((i) =>
-          i.id === action.itemId ? { ...i, quantity: action.quantity, totalPrice: i.unitPrice * action.quantity } : i,
+          i.id === action.itemId || i.parentItemId === action.itemId
+            ? { ...i, quantity: action.quantity, totalPrice: unitTotal(i) * action.quantity }
+            : i,
         ),
       }
       break
     case 'remove':
-      next = { ...order, items: order.items.filter((i) => i.id !== action.itemId) }
+      next = { ...order, items: order.items.filter((i) => i.id !== action.itemId && i.parentItemId !== action.itemId) }
       break
     default:
       // Send, fire, serve, start, ready, cancel, close: status changes wait for the server.
@@ -212,6 +216,8 @@ function run(order: Order, action: OrderAction): Promise<Order> {
       return ordersApi.fireNext(order.id)
     case 'item':
       return ordersApi.itemAction(order.id, action.itemId, action.action)
+    case 'ready':
+      return ordersApi.markReady(order.id, action.itemIds)
     case 'close':
       return ordersApi.close(order.id)
     case 'cancel':

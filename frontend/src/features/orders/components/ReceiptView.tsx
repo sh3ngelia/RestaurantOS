@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 import type { Receipt } from '@/api/orders'
 import { formatPrice } from '@/lib/format'
@@ -46,15 +46,25 @@ export function ReceiptView({ receipt, className }: { receipt: Receipt; classNam
         </thead>
         <tbody>
           {receipt.lines.map((line, index) => (
-            <tr key={index} className="align-top">
-              <td className="w-8 pt-1.5 tabular-nums">{line.quantity}×</td>
-              <td className="pt-1.5 pr-2">
-                {line.name}
-                {line.quantity > 1 && <span className="block text-xs text-muted-foreground">{formatPrice(line.unitPrice)} each</span>}
-              </td>
-              <td className="pt-1.5 text-right tabular-nums">{formatPrice(line.total)}</td>
-              <td className="w-5 pt-1.5 pl-1.5 text-right">{line.vatLetter}</td>
-            </tr>
+            <Fragment key={index}>
+              <tr className="align-top">
+                <td className="w-8 pt-1.5 tabular-nums">{line.quantity}×</td>
+                <td className="pt-1.5 pr-2">
+                  {line.name}
+                  {line.quantity > 1 && <span className="block text-xs text-muted-foreground">{formatPrice(line.unitPrice)} each</span>}
+                </td>
+                <td className="pt-1.5 text-right tabular-nums">{formatPrice(line.total)}</td>
+                <td className="w-5 pt-1.5 pl-1.5 text-right">{line.vatLetter}</td>
+              </tr>
+              {line.options.map((option, optionIndex) => (
+                <tr key={optionIndex} className="align-top">
+                  <td />
+                  <td className="pr-2 pl-2">+ {option.name}</td>
+                  <td className="text-right tabular-nums">{option.total > 0 && formatPrice(option.total)}</td>
+                  <td className="pl-1.5 text-right">{option.total > 0 && option.vatLetter}</td>
+                </tr>
+              ))}
+            </Fragment>
           ))}
         </tbody>
       </table>

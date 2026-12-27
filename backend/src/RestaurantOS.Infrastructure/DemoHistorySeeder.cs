@@ -3,6 +3,7 @@ using RestaurantOS.Application.Common;
 using RestaurantOS.Domain.Common;
 using RestaurantOS.Domain.Entities;
 using RestaurantOS.Domain.Enums;
+using RestaurantOS.Infrastructure.Persistence.Repositories;
 
 namespace RestaurantOS.Infrastructure.Persistence;
 
@@ -39,6 +40,7 @@ public class DemoHistorySeeder
         var menuItems = await _context.MenuItems
             .Include(i => i.Category)
             .Include(i => i.Station)
+            .WithOptionGroups()
             .OrderBy(i => i.Name)
             .ToListAsync(cancellationToken);
         var tables = await _context.Tables.OrderBy(t => t.TableNumber).ToListAsync(cancellationToken);
@@ -82,7 +84,7 @@ public class DemoHistorySeeder
         Stamp(demo.Order, demo.OpenedAt, demo.EndedAt);
 
         foreach (var item in demo.Order.Items)
-            Stamp(item, item.SentAt ?? demo.OpenedAt, item.ReadyAt ?? demo.EndedAt);
+            Stamp(item, item.SentAt ?? demo.OpenedAt, item.ServedAt ?? demo.EndedAt);
 
         foreach (var payment in demo.Order.Payments)
             Stamp(payment, payment.PaidAt, null);
@@ -257,7 +259,7 @@ public class DemoHistorySeeder
 
             if (random.NextDouble() < 0.06)
             {
-                var waiting = order.Items.Where(i => i.Status is OrderItemStatus.Pending or OrderItemStatus.Held).ToList();
+                var waiting = order.Dishes().Where(i => i.Status is OrderItemStatus.Pending or OrderItemStatus.Held).ToList();
                 if (waiting.Count > 1)
                     order.CancelItem(waiting[random.Next(waiting.Count)].Id);
             }
@@ -332,7 +334,18 @@ public class DemoHistorySeeder
                 return;
 
             var choice = choices[random.Next(choices.Length)];
-            order.AddItem(choice, 1, course ?? choice.Category.DefaultCourse, seatNumber: seat);
+            var options = choice.OptionGroups.SelectMany(g => PickOptions(g, random)).ToList();
+            order.AddItem(choice, 1, course ?? choice.Category.DefaultCourse, seatNumber: seat, optionIds: options);
+        }
+
+        // Half the tables want a sauce, hardly anyone wants two.
+        private static IEnumerable<Guid> PickOptions(OptionGroup group, Random random)
+        {
+            var count = group.MinChoices;
+            while (count < Math.Min(group.MaxChoices, group.Options.Count) && random.NextDouble() < (count == 0 ? 0.5 : 0.1))
+                count++;
+
+            return group.Options.OrderBy(_ => random.Next()).Take(count).Select(o => o.Id).ToList();
         }
 
         private void ServeFired(Order order, Random random, DateTime firedAt, DateTime servedBy)
@@ -343,7 +356,12 @@ public class DemoHistorySeeder
             {
                 var minutes = Math.Clamp(_menu.PreparationMinutes[item.MenuItemId] + random.Next(-2, 5), 1, window);
                 order.MarkItemReady(item.Id, firedAt.AddMinutes(minutes));
-                order.MarkItemServed(item.Id);
+            }
+
+            foreach (var dish in order.Dishes().Where(i => i.Status == OrderItemStatus.Ready).ToList())
+            {
+                var readyAt = order.SidesOf(dish).Append(dish).Max(i => i.ReadyAt!.Value);
+                order.MarkItemServed(dish.Id, readyAt.AddMinutes(1));
             }
         }
 

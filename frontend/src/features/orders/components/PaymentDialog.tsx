@@ -13,6 +13,7 @@ import { formatPrice, parsePrice, priceInputValue } from '@/lib/format'
 import { fieldDescribedBy } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 import { notifyOrderError, usePay } from '../hooks'
+import { dishTotal, optionNames } from '../options'
 import {
   PAYMENT_MODES,
   cashSuggestions,
@@ -98,7 +99,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
       amount = order.balance
       break
     case 'items':
-      amount = sumAmounts(unpaid.filter((i) => selected.has(i.id)).map((i) => i.totalPrice))
+      amount = sumAmounts(unpaid.filter((i) => selected.has(i.id)).map((i) => dishTotal(order, i)))
       break
     case 'equal':
       // The last part settles whatever is left, also if someone paid in between.
@@ -234,8 +235,11 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
                       onChange={() => toggleItem(item.id)}
                     />
                     <span className="w-7 shrink-0 font-medium tabular-nums">{item.quantity}×</span>
-                    <span className="min-w-0 flex-1 truncate touch:whitespace-normal">{item.name}</span>
-                    <span className="tabular-nums">{formatPrice(item.totalPrice)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate touch:whitespace-normal">{item.name}</span>
+                      <span className="block text-xs text-muted-foreground">{optionNames(order, item)}</span>
+                    </span>
+                    <span className="tabular-nums">{formatPrice(dishTotal(order, item))}</span>
                   </label>
                 </li>
               ))}

@@ -40,6 +40,7 @@ public static class DependencyInjection
 
         services.AddScoped<IMenuCategoryRepository, MenuCategoryRepository>();
         services.AddScoped<IMenuItemRepository, MenuItemRepository>();
+        services.AddScoped<IOptionGroupRepository, OptionGroupRepository>();
 
         services.AddScoped<ITableRepository, TableRepository>();
 

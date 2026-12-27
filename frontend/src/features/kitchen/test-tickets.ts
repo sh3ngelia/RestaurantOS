@@ -17,10 +17,14 @@ export function line(overrides: Partial<KitchenTicketItem> = {}): KitchenTicketI
     status: 'Pending',
     stationId: 'hot',
     stationName: 'Hot',
+    stationType: 'Kitchen',
     roundNumber: 1,
     sentAt: SENT_AT,
     isNew: false,
     firedAt: overrides.status === 'Held' ? null : SENT_AT,
+    options: [],
+    sides: [],
+    sideOf: null,
     ...overrides,
   }
 }

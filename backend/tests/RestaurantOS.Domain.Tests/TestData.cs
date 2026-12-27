@@ -40,15 +40,46 @@ internal static class TestData
         return order;
     }
 
+    public static OptionGroup Doneness() =>
+        new("Doneness", 1, 1, 1, [new OptionDetails(null, "Medium", 0m), new OptionDetails(null, "Rare", 0m)]);
+
+    public static OptionGroup Sauces() =>
+        new("Sauce", 0, 2, 2,
+        [
+            new OptionDetails(null, "Pepper Sauce", 2.50m, Allergen.Milk),
+            new OptionDetails(null, "Tkemali", 2m),
+            new OptionDetails(null, "Walnut Sauce", 3m, Allergen.Nuts)
+        ]);
+
+    public static OptionGroup SideGroup(params (MenuItem Side, decimal Surcharge)[] sides)
+    {
+        var group = new OptionGroup("Side", 1, 1, 3, sides.Select(s => new OptionDetails(null, null, s.Surcharge, SideId: s.Side.Id)).ToList());
+
+        foreach (var option in group.Options)
+            typeof(MenuOption).GetProperty(nameof(MenuOption.Side))!.SetValue(option, sides.Single(s => s.Side.Id == option.SideId).Side);
+
+        return group;
+    }
+
+    public static MenuItem Steak(params OptionGroup[] groups)
+    {
+        var steak = Dish("Rib Eye", 30m, Kitchen());
+        steak.SetOptionGroups(groups);
+        return steak;
+    }
+
+    // The ids of options by name, or by the name of the side's menu item.
+    public static Guid[] Pick(MenuItem dish, params string[] names) =>
+        dish.OptionGroups.SelectMany(g => g.Options).Where(o => names.Contains(o.Name ?? o.Side!.Name)).Select(o => o.Id).ToArray();
+
     public static void ServeAll(Order order)
     {
         order.SendRound([], Now);
 
         foreach (var item in order.Items)
-        {
             order.MarkItemReady(item.Id, Now);
-            order.MarkItemServed(item.Id);
-        }
+        foreach (var dish in order.Dishes())
+            order.MarkItemServed(dish.Id, Now);
     }
 
     public static Reservation StaffReservation(DateTime reservationTime) =>

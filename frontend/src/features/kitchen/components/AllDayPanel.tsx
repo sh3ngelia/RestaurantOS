@@ -99,6 +99,11 @@ function Dishes({ title, dishes, empty, side, next = false, picked, onPick }: Di
               >
                 <span className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words">
                   <span className={cn(next && !isPicked && 'text-muted-foreground')}>{dish.name}</span>
+                  {dish.variants.length > 0 && (
+                    <span className={cn('block text-xs font-medium tabular-nums', next && !isPicked && 'text-muted-foreground')}>
+                      {dish.variants.map((variant) => `${variant.count} ${variant.name}`).join(', ')}
+                    </span>
+                  )}
                   {dish.cooking > 0 && (
                     <span className={cn('block text-xs font-medium tabular-nums', !isPicked && 'text-status-active')}>{dish.cooking} in progress</span>
                   )}

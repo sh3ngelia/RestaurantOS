@@ -1,17 +1,18 @@
-import { useId, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { RadioGroup } from 'radix-ui'
 import { LoaderCircle, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
-import type { MenuItem } from '@/api/menu'
+import { ALLERGENS, type MenuItem, type MenuItemOptionGroup } from '@/api/menu'
 import { COURSES, type Course, type Order, type OrderItem } from '@/api/orders'
 import { AllergenBadges } from '@/components/AllergenBadges'
 import { FormAlert, FormField } from '@/components/FormField'
 import { QuantityStepper } from '@/components/QuantityStepper'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { useMenuItems } from '@/features/menu/hooks'
 import { useStations } from '@/features/stations/hooks'
 import { STATION_ICONS } from '@/features/stations/icons'
 import { useFormState } from '@/hooks/useFormState'
@@ -20,7 +21,9 @@ import { formatPrice } from '@/lib/format'
 import { fieldDescribedBy, focusById } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 import { useAddItem, useUpdateItem } from '../hooks'
+import { chosenFromMenu, chosenOn, dishTotal, sameChoice, sidesOf, unanswered, type Choice } from '../options'
 import { ITEM_LIMITS as LIMITS, courseLabel } from '../rules'
+import { OptionPicker } from './OptionPicker'
 
 const FIELDS = ['quantity', 'course', 'seatNumber', 'notes'] as const
 type Field = (typeof FIELDS)[number]
@@ -51,14 +54,17 @@ interface ItemSheetProps {
   onRemove: (line: OrderItem) => void
 }
 
-/** Quantity, course, seat and notes: for a dish on its way to the order, or a line that has not been sent. */
+/**
+ * Options, quantity, course, seat and notes: for a dish on its way to the order, or a line that has not
+ * been sent. A sheet from the bottom on phones, a dialog on wider screens.
+ */
 export function ItemSheet({ order, target, pickId, open, onOpenChange, onRemove }: ItemSheetProps) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" closeLabel="Close" className="w-full sm:w-[min(28rem,100vw)]">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent closeLabel="Close" className="md:pb-0">
         {target && <ItemForm key={pickId} order={order} target={target} onDone={() => onOpenChange(false)} onRemove={onRemove} />}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -72,9 +78,14 @@ interface ItemFormProps {
 function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
   const { line } = target
   const item = line ?? target.dish
-  const price = line ? line.unitPrice : target.dish.price
+  const menu = useMenuItems().data
+  const menuItemId = line ? line.menuItemId : target.dish.id
+  // From the menu, not the pick: a side can sell out while the sheet is open.
+  const dish = menu?.find((i) => i.id === menuItemId) ?? target.dish
+  const groups = dish?.optionGroups ?? []
   const baseId = useId()
   const id = (field: Field) => `${baseId}-${field}`
+  const groupId = (group: MenuItemOptionGroup) => `${baseId}-${group.id}`
   const formErrorId = `${baseId}-form-error`
   const add = useAddItem()
   const update = useUpdateItem()
@@ -93,9 +104,28 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
   const { values } = form
   const quantity = Number(values.quantity) || 1
 
+  const ordered: Choice = line ? chosenOn(order, line) : new Set()
+  const [chosen, setChosen] = useState(ordered)
+  const [submitted, setSubmitted] = useState(false)
+  // An unchanged line keeps the prices it was ordered with, whatever the menu says now.
+  const kept = line && sameChoice(chosen, ordered) ? line : undefined
+  const picked = chosenFromMenu(dish, chosen)
+  const price = kept ? dishTotal(order, kept) / kept.quantity : (line?.unitPrice ?? dish?.price ?? 0) + picked.surcharge
+  const contained = [
+    ...item.allergens,
+    ...(kept ? [...kept.options, ...sidesOf(order, kept)].flatMap((option) => option.allergens) : picked.allergens),
+  ]
+  const allergens = ALLERGENS.filter((allergen) => contained.includes(allergen))
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving) return
+    setSubmitted(true)
+    const missing = kept ? undefined : unanswered(groups, chosen)[0]
+    if (missing) {
+      focusById(groupId(missing))
+      return
+    }
     const invalid = form.beginSubmit()
     if (invalid) {
       focusById(id(invalid))
@@ -107,6 +137,7 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
       course: values.course as Course,
       seatNumber: values.seatNumber.trim() ? Number(values.seatNumber) : null,
       notes: values.notes.trim() || null,
+      optionIds: kept ? undefined : picked.ids,
     }
     const onError = (error: unknown) => {
       // A 400 detail such as "Khinkali is not available right now." lands in the form alert.
@@ -131,38 +162,57 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col" aria-busy={saving}>
-      <SheetHeader>
-        <SheetTitle>{item.name}</SheetTitle>
-        <SheetDescription className="flex items-center gap-2">
-          <span className="tabular-nums">{formatPrice(price)}</span>
+    <form noValidate onSubmit={handleSubmit} className="grid gap-4" aria-busy={saving}>
+      <DialogHeader>
+        <DialogTitle>{item.name}</DialogTitle>
+        <DialogDescription className="flex items-center gap-2">
+          <span className="tabular-nums">{formatPrice(line?.unitPrice ?? dish?.price ?? 0)}</span>
           <span aria-hidden="true">·</span>
           <StationIcon className="size-3.5" aria-hidden="true" />
           {item.stationName}
-        </SheetDescription>
-      </SheetHeader>
+        </DialogDescription>
+      </DialogHeader>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-5">
+      <div className="space-y-4">
         <div tabIndex={-1} id={formErrorId} className="outline-none">
           <FormAlert message={form.formError} />
         </div>
 
-        {item.allergens.length > 0 && (
+        {allergens.length > 0 && (
           <div className="rounded-md border border-status-danger/40 bg-status-danger/5 px-3 py-2.5">
             <p className="mb-1.5 text-xs font-medium text-status-danger">Allergens</p>
-            <AllergenBadges allergens={item.allergens} />
+            <AllergenBadges allergens={allergens} />
           </div>
         )}
 
-        <FormField id={id('quantity')} label="Quantity" error={form.errorFor('quantity')}>
-          <QuantityStepper
-            label={`Quantity of ${item.name}`}
-            value={quantity}
-            max={LIMITS.quantityMax}
-            size="lg"
-            onChange={(n) => form.setValue('quantity', String(n))}
-          />
-        </FormField>
+        <OptionPicker groups={groups} chosen={chosen} onChange={setChosen} idFor={groupId} showErrors={submitted && !kept} />
+
+        <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+          <FormField id={id('quantity')} label="Quantity" error={form.errorFor('quantity')}>
+            <QuantityStepper
+              label={`Quantity of ${item.name}`}
+              value={quantity}
+              max={LIMITS.quantityMax}
+              size="lg"
+              onChange={(n) => form.setValue('quantity', String(n))}
+            />
+          </FormField>
+
+          <FormField id={id('seatNumber')} label="Seat" aside="Optional" error={form.errorFor('seatNumber')} className="w-32">
+            <Input
+              id={id('seatNumber')}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Any"
+              value={values.seatNumber}
+              onChange={(e) => form.setValue('seatNumber', e.target.value)}
+              onBlur={() => form.touch('seatNumber')}
+              className="h-11 tabular-nums"
+              aria-invalid={!!form.errorFor('seatNumber')}
+              aria-describedby={fieldDescribedBy(id('seatNumber'), { error: form.errorFor('seatNumber') })}
+            />
+          </FormField>
+        </div>
 
         <FormField
           id={id('course')}
@@ -186,21 +236,6 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
           </RadioGroup.Root>
         </FormField>
 
-        <FormField id={id('seatNumber')} label="Seat" aside="Optional" error={form.errorFor('seatNumber')} className="max-w-36">
-          <Input
-            id={id('seatNumber')}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="Any"
-            value={values.seatNumber}
-            onChange={(e) => form.setValue('seatNumber', e.target.value)}
-            onBlur={() => form.touch('seatNumber')}
-            className="tabular-nums"
-            aria-invalid={!!form.errorFor('seatNumber')}
-            aria-describedby={fieldDescribedBy(id('seatNumber'), { error: form.errorFor('seatNumber') })}
-          />
-        </FormField>
-
         <FormField id={id('notes')} label="Notes" aside="Optional" error={form.errorFor('notes')}>
           <Textarea
             id={id('notes')}
@@ -216,7 +251,8 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
         </FormField>
       </div>
 
-      <SheetFooter>
+      {/* Kept in sight on wider screens too: a dish with many options is taller than a tablet. */}
+      <DialogFooter className="md:sticky md:bottom-0 md:-mx-5 md:border-t md:border-border md:bg-popover md:px-5 md:py-3">
         {line ? (
           <Button
             type="button"
@@ -240,7 +276,7 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
           {saving && <LoaderCircle className="animate-spin" aria-hidden="true" />}
           {line ? 'Save' : `Add ${quantity}`} · <span className="tabular-nums">{formatPrice(price * quantity)}</span>
         </Button>
-      </SheetFooter>
+      </DialogFooter>
     </form>
   )
 }

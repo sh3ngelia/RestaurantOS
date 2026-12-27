@@ -25,7 +25,10 @@ public static class OrderMappings
             item.ReadyAt,
             item.VatRate,
             item.VatPercent,
-            item.PaymentId);
+            item.PaymentId,
+            item.Options.Select(o => new OrderItemOptionResponse(o.OptionId, o.Name, o.Surcharge, o.Allergens.ToList())).ToList(),
+            item.ParentItemId,
+            item.SideOptionId);
 
     public static OrderResponse ToResponse(this Order order, int? tableNumber) =>
         new(
@@ -40,7 +43,7 @@ public static class OrderMappings
             order.CurrentCourse,
             order.TotalAmount,
             order.CreatedAt,
-            order.Items.OrderBy(i => i.CreatedAt).Select(i => i.ToResponse()).ToList(),
+            order.Dishes().SelectMany(d => order.SidesOf(d).Prepend(d)).Select(i => i.ToResponse()).ToList(),
             order.VoidReason,
             order.PaidAmount,
             order.Balance,
