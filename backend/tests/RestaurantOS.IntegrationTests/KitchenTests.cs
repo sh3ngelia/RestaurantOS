@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using RestaurantOS.Application.Kitchen;
 using RestaurantOS.Application.Menu;
 using RestaurantOS.Application.Orders;
+using RestaurantOS.Application.Stations;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.IntegrationTests;
@@ -16,7 +17,7 @@ public class KitchenTests : ApiTestBase
     }
 
     [Fact]
-    public async Task Tickets_OrderSentTwice_SecondRoundIsItsOwnNewTicket()
+    public async Task Tickets_AddOnOnAnOpenTicket_IsOnTheSameTicketMarkedNew()
     {
         var waiter = await LoginAsync(Waiter);
         var kitchen = await LoginAsync(Kitchen);
@@ -24,8 +25,66 @@ public class KitchenTests : ApiTestBase
 
         var tickets = await TicketsAsync(kitchen, order.Id);
 
-        Assert.Equal([(1, false), (2, true)], tickets.Select(t => (t.RoundNumber, t.IsNew)));
-        Assert.StartsWith("Ajapsandali", Assert.Single(tickets[1].Items).Name);
+        var items = Assert.Single(tickets).Items;
+        Assert.Equal([(1, false), (2, true)], items.Select(i => (i.RoundNumber, i.IsNew)));
+        Assert.True(items[0].SentAt < items[1].SentAt);
+    }
+
+    [Fact]
+    public async Task Tickets_AddOnOnAnOpenTicket_KeepsItsPlace()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var kitchen = await LoginAsync(Kitchen);
+        var first = await SendRoundsAsync(waiter, "Chakapuli");
+        var second = await SendRoundsAsync(waiter, "Ostri");
+
+        await SendAddOnAsync(waiter, first.Id, "Mchadi");
+
+        Assert.Equal([first.Id, second.Id], await TicketOrderAsync(kitchen, first.Items[0].StationId, first.Id, second.Id));
+    }
+
+    [Fact]
+    public async Task Tickets_FirstRoundReadyAfterTheAddOn_KeepsItsPlace()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var kitchen = await LoginAsync(Kitchen);
+        var first = await SendRoundsAsync(waiter, "Chakapuli");
+        var second = await SendRoundsAsync(waiter, "Ostri");
+        await SendAddOnAsync(waiter, first.Id, "Mchadi");
+
+        await PostAsync<OrderResponse>(kitchen, $"/api/orders/{first.Id}/items/{first.Items[0].Id}/ready");
+
+        Assert.Equal([first.Id, second.Id], await TicketOrderAsync(kitchen, first.Items[0].StationId, first.Id, second.Id));
+    }
+
+    [Fact]
+    public async Task Tickets_AddOnOnAFinishedTicket_IsOpenAgainBehindTheOthers()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var kitchen = await LoginAsync(Kitchen);
+        var first = await SendRoundsAsync(waiter, "Chakapuli");
+        var second = await SendRoundsAsync(waiter, "Ostri");
+        await PostAsync<OrderResponse>(kitchen, $"/api/orders/{first.Id}/items/{first.Items[0].Id}/ready");
+
+        await SendAddOnAsync(waiter, first.Id, "Mchadi");
+
+        var station = first.Items[0].StationId;
+        var ticket = Assert.Single(await StationTicketsAsync(kitchen, station, first.Id));
+        Assert.Equal([OrderItemStatus.Ready, OrderItemStatus.Pending], ticket.Items.Select(i => i.Status));
+        Assert.Equal(ticket.Items[1].FiredAt, ticket.FiredAt);
+        Assert.Equal([second.Id, first.Id], await TicketOrderAsync(kitchen, station, first.Id, second.Id));
+    }
+
+    [Fact]
+    public async Task Tickets_OnlyDrinksInTheFirstRound_FoodIsNotNewInTheKitchen()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var order = await SendRoundAsync(waiter, (await CreateDrinkAsync("Tarkhuna"), Course.Course1));
+
+        await SendAddOnAsync(waiter, order.Id, "Chakapuli");
+
+        var ticket = Assert.Single(await TicketsAsync(await LoginAsync(Kitchen), order.Id));
+        Assert.False(Assert.Single(ticket.Items).IsNew);
     }
 
     [Fact]
@@ -38,7 +97,138 @@ public class KitchenTests : ApiTestBase
 
         var tickets = await TicketsAsync(kitchen, order.Id);
 
-        Assert.False(tickets.Single(t => t.RoundNumber == 2).IsNew);
+        Assert.False(Assert.Single(tickets).Items.Single(i => i.RoundNumber == 2).IsNew);
+    }
+
+    [Fact]
+    public async Task Tickets_IdenticalItems_ShareOneLine()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var dish = await CreateDishAsync("Badrijani");
+        var order = await SendRoundAsync(waiter, (dish, Course.Course1), (dish, Course.Course1));
+
+        var ticket = Assert.Single(await TicketsAsync(await LoginAsync(Kitchen), order.Id));
+
+        var line = Assert.Single(ticket.Items);
+        Assert.Equal(2, line.Quantity);
+        Assert.Equal(order.Items.Select(i => i.Id).Order(), line.ItemIds.Order());
+    }
+
+    [Theory]
+    [InlineData("notes")]
+    [InlineData("seat")]
+    [InlineData("course")]
+    [InlineData("allergens")]
+    [InlineData("status")]
+    [InlineData("round")]
+    public async Task Tickets_SameDishWithADifference_KeepsItsOwnLine(string difference)
+    {
+        var manager = await LoginAsync(Manager);
+        var dish = await CreateDishAsync("Badrijani");
+        var order = await OpenOrderAsync(manager, (await CreateTableAsync()).Id);
+        var itemsUrl = $"/api/orders/{order.Id}/items";
+        await PostAsync<OrderResponse>(manager, itemsUrl, new AddOrderItemRequest(dish.Id, 1, Course.Course1, null, null));
+        if (difference == "round")
+            await PostAsync<OrderResponse>(manager, $"/api/orders/{order.Id}/send");
+        if (difference == "allergens")
+            (await manager.PutAsJsonAsync($"/api/menu/items/{dish.Id}", WithAllergens(dish, Allergen.Nuts), Json)).EnsureSuccessStatusCode();
+
+        await PostAsync<OrderResponse>(manager, itemsUrl, new AddOrderItemRequest(
+            dish.Id,
+            1,
+            difference == "course" ? Course.Course2 : Course.Course1,
+            difference == "notes" ? "No nuts" : null,
+            difference == "seat" ? 3 : null));
+        order = await PostAsync<OrderResponse>(manager, $"/api/orders/{order.Id}/send");
+        if (difference == "status")
+            await PostAsync<OrderResponse>(manager, $"{itemsUrl}/{order.Items[0].Id}/start");
+
+        var ticket = Assert.Single(await TicketsAsync(manager, order.Id));
+
+        Assert.Equal([1, 1], ticket.Items.Select(i => i.Quantity));
+    }
+
+    [Fact]
+    public async Task StationTickets_NextCourseAtAnotherStation_IsTheOneForTheWholeOrder()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var starter = await CreateDishAsync("Pkhali");
+        var main = await CreateDishAsync("Mtsvadi", (await CreateKitchenStationAsync()).Id);
+        var dessert = await CreateDishAsync("Churchkhela");
+        var order = await SendRoundAsync(waiter, (starter, Course.Course1), (main, Course.Course2), (dessert, Course.Course3));
+
+        var ticket = Assert.Single(await StationTicketsAsync(await LoginAsync(Kitchen), starter.StationId, order.Id));
+
+        Assert.Equal((Course.Course1, Course.Course2), (ticket.CurrentCourse, ticket.NextCourse));
+        Assert.DoesNotContain(ticket.Items, i => i.Course == Course.Course2);
+    }
+
+    [Fact]
+    public async Task Tickets_CourseFiredLater_HasALaterTimeThanWhenItWasSent()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var kitchen = await LoginAsync(Kitchen);
+        var starter = await CreateDishAsync("Pkhali");
+        var main = await CreateDishAsync("Shkmeruli");
+        var order = await SendRoundAsync(waiter, (starter, Course.Course1), (main, Course.Course2));
+
+        await PostAsync<OrderResponse>(kitchen, $"/api/orders/{order.Id}/fire-next");
+
+        var items = Assert.Single(await TicketsAsync(kitchen, order.Id)).Items;
+        Assert.Equal(items[0].SentAt, items[0].FiredAt);
+        Assert.True(items[1].FiredAt > items[1].SentAt);
+    }
+
+    [Fact]
+    public async Task Tickets_NameTheWaiterOfTheOrder()
+    {
+        var order = await SendRoundsAsync(await LoginAsync(Waiter), "Lobiani");
+
+        var ticket = Assert.Single(await TicketsAsync(await LoginAsync(Kitchen), order.Id));
+
+        Assert.Equal("Lukas Weber", ticket.WaiterName);
+    }
+
+    [Fact]
+    public async Task Bump_ItemsOnHold_StayOnHold()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var kitchen = await LoginAsync(Kitchen);
+        var starter = await CreateDishAsync("Pkhali");
+        var main = await CreateDishAsync("Shkmeruli");
+        var order = await SendRoundAsync(waiter, (starter, Course.Course1), (main, Course.Course2));
+
+        order = await PostAsync<OrderResponse>(
+            kitchen,
+            $"/api/orders/{order.Id}/items/ready",
+            new MarkItemsReadyRequest(order.Items.Select(i => i.Id).ToList()));
+
+        Assert.Equal([OrderItemStatus.Ready, OrderItemStatus.Held], order.Items.Select(i => i.Status));
+    }
+
+    [Fact]
+    public async Task Bump_IdenticalItems_TellsTheFloorOnce()
+    {
+        var waiter = await LoginAsync(Waiter);
+        var kitchen = await LoginAsync(Kitchen);
+        var dish = await CreateDishAsync("Badrijani");
+        var other = await CreateDishAsync("Tolma");
+        var order = await SendRoundAsync(waiter, (dish, Course.Course1), (dish, Course.Course1), (other, Course.Course1));
+        await using var floor = await ConnectAsync(waiter);
+        var told = new List<string>();
+        var allArrived = new TaskCompletionSource();
+        floor.On<ItemEvent>("ItemReady", e => told.Add(e.ItemName));
+        floor.On<ItemEvent>("ItemReadyUndone", _ => allArrived.SetResult());
+
+        await PostAsync<OrderResponse>(
+            kitchen,
+            $"/api/orders/{order.Id}/items/ready",
+            new MarkItemsReadyRequest(order.Items.Select(i => i.Id).ToList()));
+        // Messages arrive in the order they were sent, so after this one no more are on their way.
+        await ItemActionAsync(kitchen, order, other, "undo-ready");
+        await allArrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal([dish.Name, other.Name], told.Order());
     }
 
     [Fact]
@@ -185,18 +375,27 @@ public class KitchenTests : ApiTestBase
         return connection;
     }
 
+    private async Task<StationResponse> CreateKitchenStationAsync() =>
+        await PostAsync<StationResponse>(
+            await LoginAsync(Manager),
+            "/api/stations",
+            new CreateStationRequest($"Grill {Guid.NewGuid().ToString("N")[..6]}", PreparationStation.Kitchen, false, 50));
+
     // One dish per round.
     private async Task<OrderResponse> SendRoundsAsync(HttpClient waiter, params string[] dishes)
     {
         var order = await OpenOrderAsync(waiter, (await CreateTableAsync()).Id);
 
         foreach (var name in dishes)
-        {
-            await AddItemAsync(waiter, order.Id, (await CreateDishAsync(name)).Id);
-            order = await PostAsync<OrderResponse>(waiter, $"/api/orders/{order.Id}/send");
-        }
+            order = await SendAddOnAsync(waiter, order.Id, name);
 
         return order;
+    }
+
+    private async Task<OrderResponse> SendAddOnAsync(HttpClient waiter, Guid orderId, string dish)
+    {
+        await AddItemAsync(waiter, orderId, (await CreateDishAsync(dish)).Id);
+        return await PostAsync<OrderResponse>(waiter, $"/api/orders/{orderId}/send");
     }
 
     private async Task<OrderResponse> SendRoundAsync(HttpClient waiter, params (MenuItemResponse MenuItem, Course Course)[] items)
@@ -222,6 +421,16 @@ public class KitchenTests : ApiTestBase
     private static Task<OrderResponse> ItemActionAsync(HttpClient client, OrderResponse order, MenuItemResponse menuItem, string action) =>
         PostAsync<OrderResponse>(client, $"/api/orders/{order.Id}/items/{order.Items.Single(i => i.MenuItemId == menuItem.Id).Id}/{action}");
 
+    private static UpdateMenuItemRequest WithAllergens(MenuItemResponse dish, params Allergen[] allergens) =>
+        new(dish.Name, dish.Description, dish.Price, dish.CategoryId, dish.StationId, dish.PreparationTimeInMinutes, allergens);
+
+    // The given orders in the order their tickets are shown.
+    private static async Task<List<Guid>> TicketOrderAsync(HttpClient client, Guid stationId, params Guid[] orderIds)
+    {
+        var tickets = await client.GetFromJsonAsync<List<KitchenTicketResponse>>($"/api/kitchen/tickets?stationId={stationId}", Json);
+        return tickets!.Select(t => t.OrderId).Where(orderIds.Contains).ToList();
+    }
+
     private static Task<List<KitchenTicketResponse>> TicketsAsync(HttpClient kitchen, Guid orderId) =>
         TicketsAsync(kitchen, "type=Kitchen", orderId);
 
@@ -231,6 +440,6 @@ public class KitchenTests : ApiTestBase
     private static async Task<List<KitchenTicketResponse>> TicketsAsync(HttpClient client, string screen, Guid orderId)
     {
         var tickets = await client.GetFromJsonAsync<List<KitchenTicketResponse>>($"/api/kitchen/tickets?{screen}", Json);
-        return tickets!.Where(t => t.OrderId == orderId).OrderBy(t => t.RoundNumber).ToList();
+        return tickets!.Where(t => t.OrderId == orderId).ToList();
     }
 }

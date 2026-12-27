@@ -2,8 +2,10 @@
 
 namespace RestaurantOS.Application.Kitchen;
 
+// One line on a ticket. Identical order items share a line, so an action on it needs all their ids.
+// IsNew marks an item of a later round that nobody has started yet.
 public record KitchenTicketItemResponse(
-    Guid Id,
+    IReadOnlyList<Guid> ItemIds,
     string Name,
     int Quantity,
     Course Course,
@@ -13,17 +15,21 @@ public record KitchenTicketItemResponse(
     OrderItemStatus Status,
     Guid StationId,
     string StationName,
+    int RoundNumber,
+    DateTime SentAt,
+    bool IsNew,
     DateTime? FiredAt);
 
-// One round of an order. IsNew marks an add-on (round 2 and later) that nobody has started yet.
+// One order on one screen, with every round in it. FiredAt is when the oldest item still open was fired.
+// The courses are the whole order's: the next one may be held at another station only.
 public record KitchenTicketResponse(
     Guid OrderId,
     string OrderNumber,
     int? TableNumber,
-    int RoundNumber,
-    DateTime SentAt,
-    bool IsNew,
-    DateTime FiredAt,
+    string? WaiterName,
+    Course? CurrentCourse,
+    Course? NextCourse,
+    DateTime? FiredAt,
     IReadOnlyList<KitchenTicketItemResponse> Items);
 
 // Today's average time from "fired" to "ready", per item.

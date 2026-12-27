@@ -8,6 +8,7 @@ public interface IOrderService
 
     Task<OrderResponse> AddItemAsync(Guid orderId, AddOrderItemRequest request, CancellationToken cancellationToken = default);
     Task<OrderResponse> UpdateItemQuantityAsync(Guid orderId, Guid itemId, UpdateOrderItemQuantityRequest request, CancellationToken cancellationToken = default);
+    Task<OrderResponse> UpdateItemAsync(Guid orderId, Guid itemId, UpdateOrderItemRequest request, CancellationToken cancellationToken = default);
     Task<OrderResponse> RemoveItemAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default);
 
     Task<OrderResponse> SendRoundAsync(Guid orderId, CancellationToken cancellationToken = default);
@@ -15,6 +16,7 @@ public interface IOrderService
 
     Task<OrderResponse> StartItemAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default);
     Task<OrderResponse> MarkItemReadyAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default);
+    Task<OrderResponse> MarkItemsReadyAsync(Guid orderId, MarkItemsReadyRequest request, CancellationToken cancellationToken = default);
     Task<OrderResponse> MarkItemServedAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default);
     Task<OrderResponse> UndoItemReadyAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default);
     Task<OrderResponse> UndoItemServedAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default);

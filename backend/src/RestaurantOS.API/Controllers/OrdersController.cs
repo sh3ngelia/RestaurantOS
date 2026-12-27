@@ -52,6 +52,11 @@ public class OrdersController : ControllerBase
     public async Task<ActionResult<OrderResponse>> UpdateItemQuantity(Guid id, Guid itemId, UpdateOrderItemQuantityRequest request, CancellationToken ct) =>
         Ok(await _orderService.UpdateItemQuantityAsync(id, itemId, request, ct));
 
+    [HttpPut("{id:guid}/items/{itemId:guid}")]
+    [Authorize(Roles = FloorRoles)]
+    public async Task<ActionResult<OrderResponse>> UpdateItem(Guid id, Guid itemId, UpdateOrderItemRequest request, CancellationToken ct) =>
+        Ok(await _orderService.UpdateItemAsync(id, itemId, request, ct));
+
     [HttpDelete("{id:guid}/items/{itemId:guid}")]
     [Authorize(Roles = FloorRoles)]
     public async Task<ActionResult<OrderResponse>> RemoveItem(Guid id, Guid itemId, CancellationToken ct) =>
@@ -117,6 +122,12 @@ public class OrdersController : ControllerBase
     [Authorize(Roles = ProductionRoles)]
     public async Task<ActionResult<OrderResponse>> MarkItemReady(Guid id, Guid itemId, CancellationToken ct) =>
         Ok(await _orderService.MarkItemReadyAsync(id, itemId, ct));
+
+    // Bump: the items the screen showed, so one that arrives in the same moment isn't bumped unseen
+    [HttpPost("{id:guid}/items/ready")]
+    [Authorize(Roles = ProductionRoles)]
+    public async Task<ActionResult<OrderResponse>> MarkItemsReady(Guid id, MarkItemsReadyRequest request, CancellationToken ct) =>
+        Ok(await _orderService.MarkItemsReadyAsync(id, request, ct));
 
     [HttpPost("{id:guid}/items/{itemId:guid}/undo-ready")]
     [Authorize(Roles = ProductionRoles)]

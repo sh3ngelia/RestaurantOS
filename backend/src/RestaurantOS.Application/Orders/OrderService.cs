@@ -20,6 +20,8 @@ public class OrderService : IOrderService
     private readonly IValidator<OpenOrderRequest> _openValidator;
     private readonly IValidator<AddOrderItemRequest> _addItemValidator;
     private readonly IValidator<UpdateOrderItemQuantityRequest> _quantityValidator;
+    private readonly IValidator<UpdateOrderItemRequest> _updateItemValidator;
+    private readonly IValidator<MarkItemsReadyRequest> _itemsReadyValidator;
     private readonly IValidator<VoidOrderRequest> _voidValidator;
     private readonly IValidator<TakePaymentRequest> _paymentValidator;
     private readonly TimeProvider _timeProvider;
@@ -35,6 +37,8 @@ public class OrderService : IOrderService
         IValidator<OpenOrderRequest> openValidator,
         IValidator<AddOrderItemRequest> addItemValidator,
         IValidator<UpdateOrderItemQuantityRequest> quantityValidator,
+        IValidator<UpdateOrderItemRequest> updateItemValidator,
+        IValidator<MarkItemsReadyRequest> itemsReadyValidator,
         IValidator<VoidOrderRequest> voidValidator,
         IValidator<TakePaymentRequest> paymentValidator,
         TimeProvider timeProvider)
@@ -49,6 +53,8 @@ public class OrderService : IOrderService
         _openValidator = openValidator;
         _addItemValidator = addItemValidator;
         _quantityValidator = quantityValidator;
+        _updateItemValidator = updateItemValidator;
+        _itemsReadyValidator = itemsReadyValidator;
         _voidValidator = voidValidator;
         _paymentValidator = paymentValidator;
         _timeProvider = timeProvider;
@@ -126,6 +132,15 @@ public class OrderService : IOrderService
         return await ChangeAsync(orderId, o => o.UpdateItemQuantity(itemId, request.Quantity), cancellationToken);
     }
 
+    public async Task<OrderResponse> UpdateItemAsync(Guid orderId, Guid itemId, UpdateOrderItemRequest request, CancellationToken cancellationToken = default)
+    {
+        await _updateItemValidator.ValidateAndThrowAsync(request, cancellationToken);
+        return await ChangeAsync(
+            orderId,
+            o => o.UpdateItem(itemId, request.Quantity, request.Course, request.Notes, request.SeatNumber),
+            cancellationToken);
+    }
+
     public Task<OrderResponse> RemoveItemAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.RemoveItem(itemId), cancellationToken);
 
@@ -167,6 +182,25 @@ public class OrderService : IOrderService
 
         return response;
     }
+
+    public async Task<OrderResponse> MarkItemsReadyAsync(Guid orderId, MarkItemsReadyRequest request, CancellationToken cancellationToken = default)
+    {
+        await _itemsReadyValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        var order = await GetOrderOrThrowAsync(orderId, cancellationToken);
+        IReadOnlyList<OrderItem> ready = [];
+        var response = await ApplyAsync(
+            order,
+            o => ready = o.MarkItemsReady(request.ItemIds, _timeProvider.GetUtcNow().UtcDateTime),
+            cancellationToken);
+
+        // Once per dish: three of the same must not send the waiter three messages.
+        foreach (var name in ready.Select(i => i.MenuItemName).Distinct())
+            await _kitchenNotifier.ItemReadyAsync(order.Id, response.TableNumber, name, cancellationToken);
+
+        return response;
+    }
+
     public Task<OrderResponse> MarkItemServedAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>
         ChangeAsync(orderId, o => o.MarkItemServed(itemId), cancellationToken);
 

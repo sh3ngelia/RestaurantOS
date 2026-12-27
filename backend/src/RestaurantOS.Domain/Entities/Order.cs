@@ -24,6 +24,10 @@ public class Order : BaseEntity
 
     public Course? CurrentCourse { get; private set; }
 
+    public Course? NextCourse => _items
+        .Where(i => i.Status == OrderItemStatus.Held)
+        .Min(i => (Course?)i.Course);
+
     private readonly List<OrderItem> _items = new();
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
 
@@ -76,8 +80,7 @@ public class Order : BaseEntity
         if (!menuItem.IsAvailable)
             throw new DomainException($"{menuItem.Name} is not available right now.");
 
-        if (!Enum.IsDefined(course))
-            throw new DomainException("Unknown course");
+        ValidateCourse(course);
 
         var item = new OrderItem(Id, menuItem, quantity, course, notes, seatNumber);
         _items.Add(item);
@@ -103,6 +106,14 @@ public class Order : BaseEntity
         {
             EnsureBillStaysCovered(i, i.UnitPrice * quantity, "changed");
             i.UpdateQuantity(quantity);
+        });
+
+    public void UpdateItem(Guid itemId, int quantity, Course course, string? notes, int? seatNumber) =>
+        ChangeItem(itemId, i =>
+        {
+            ValidateCourse(course);
+            EnsureBillStaysCovered(i, i.UnitPrice * quantity, "changed");
+            i.Update(quantity, course, notes, seatNumber);
         });
 
     public void SendRound(IReadOnlyCollection<Guid> unavailableMenuItemIds, DateTime utcNow)
@@ -143,14 +154,12 @@ public class Order : BaseEntity
     {
         EnsureOpen();
 
-        var held = _items.Where(i => i.Status == OrderItemStatus.Held).ToList();
-        if (held.Count == 0)
+        if (NextCourse is not { } nextCourse)
             throw new DomainException("There is no held course to fire.");
 
-        var nextCourse = held.Min(i => i.Course);
         CurrentCourse = nextCourse;
 
-        foreach (var item in held.Where(i => i.Course <= nextCourse))
+        foreach (var item in _items.Where(i => i.Status == OrderItemStatus.Held && i.Course == nextCourse))
             item.Fire(utcNow);
 
         MarkAsUpdated();
@@ -158,6 +167,22 @@ public class Order : BaseEntity
 
     public void StartItem(Guid itemId) => ChangeItem(itemId, i => i.StartPreparation());
     public void MarkItemReady(Guid itemId, DateTime utcNow) => ChangeItem(itemId, i => i.MarkAsReady(utcNow));
+
+    // Bumping a ticket. Anything that can't be ready yet, such as an item on hold, is left as it is.
+    public IReadOnlyList<OrderItem> MarkItemsReady(IReadOnlyCollection<Guid> itemIds, DateTime utcNow)
+    {
+        EnsureOpen();
+        var items = _items.Where(i => itemIds.Contains(i.Id) && i.IsInPreparation).ToList();
+
+        foreach (var item in items)
+            item.MarkAsReady(utcNow);
+
+        if (items.Count > 0)
+            MarkAsUpdated();
+
+        return items;
+    }
+
     public void MarkItemServed(Guid itemId) => ChangeItem(itemId, i => i.MarkAsServed());
     public void UndoItemReady(Guid itemId) => ChangeItem(itemId, i => i.UndoReady());
     public void UndoItemServed(Guid itemId) => ChangeItem(itemId, i => i.UndoServed());
@@ -295,6 +320,12 @@ public class Order : BaseEntity
         EnsureOpen();
         change(GetItem(itemId));
         MarkAsUpdated();
+    }
+
+    private static void ValidateCourse(Course course)
+    {
+        if (!Enum.IsDefined(course))
+            throw new DomainException("Unknown course");
     }
 
     private OrderItem GetItem(Guid itemId) =>

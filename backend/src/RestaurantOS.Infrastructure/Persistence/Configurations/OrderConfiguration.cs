@@ -43,6 +43,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Ignore(o => o.PaidAmount);
         builder.Ignore(o => o.Balance);
         builder.Ignore(o => o.TipAmount);
+        builder.Ignore(o => o.NextCourse);
 
         builder.HasMany(o => o.Items)
             .WithOne()

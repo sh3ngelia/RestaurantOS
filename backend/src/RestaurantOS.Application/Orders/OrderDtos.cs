@@ -64,6 +64,15 @@ public record AddOrderItemRequest(
 
 public record UpdateOrderItemQuantityRequest(int Quantity);
 
+// Replaces everything that can still change on an unsent item; Notes and SeatNumber are cleared when null.
+public record UpdateOrderItemRequest(
+    int Quantity,
+    Course Course,
+    string? Notes,
+    int? SeatNumber);
+
+public record MarkItemsReadyRequest(IReadOnlyList<Guid> ItemIds);
+
 public record VoidOrderRequest(string Reason);
 
 // Either an amount, or the items the guest pays for.

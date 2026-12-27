@@ -1,0 +1,22 @@
+﻿using FluentValidation;
+
+namespace RestaurantOS.Application.Orders.Validators;
+
+public class UpdateOrderItemRequestValidator : AbstractValidator<UpdateOrderItemRequest>
+{
+    public UpdateOrderItemRequestValidator()
+    {
+        RuleFor(x => x.Quantity)
+            .InclusiveBetween(1, 50).WithMessage("Quantity must be between 1 and 50.");
+
+        RuleFor(x => x.Course)
+            .IsInEnum().WithMessage("Invalid course.");
+
+        RuleFor(x => x.Notes)
+            .MaximumLength(500);
+
+        RuleFor(x => x.SeatNumber)
+            .GreaterThan(0).When(x => x.SeatNumber.HasValue)
+            .WithMessage("Seat number must be greater than zero.");
+    }
+}

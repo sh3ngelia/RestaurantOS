@@ -78,6 +78,9 @@ public class OrderItem : BaseEntity
 
     public bool IsPaid => PaymentId.HasValue;
 
+    // Fired and not finished: what the kitchen or bar is working on.
+    public bool IsInPreparation => Status is OrderItemStatus.Pending or OrderItemStatus.InProgress;
+
     // Lines change only through their order, which refuses once it is closed.
     public override void SoftDelete() => throw new DomainException("Remove or cancel the item on its order instead.");
 
@@ -90,6 +93,21 @@ public class OrderItem : BaseEntity
 
         ValidateQuantity(quantity);
         Quantity = quantity;
+        MarkAsUpdated();
+    }
+
+    internal void Update(int quantity, Course course, string? notes, int? seatNumber)
+    {
+        if (Status != OrderItemStatus.Draft)
+            throw new DomainException("An item can only be changed before it is sent.");
+
+        ValidateQuantity(quantity);
+        ValidateSeatNumber(seatNumber);
+
+        Quantity = quantity;
+        Course = course;
+        Notes = notes;
+        SeatNumber = seatNumber;
         MarkAsUpdated();
     }
 
@@ -132,7 +150,7 @@ public class OrderItem : BaseEntity
 
     internal void MarkAsReady(DateTime utcNow)
     {
-        if (Status is not (OrderItemStatus.Pending or OrderItemStatus.InProgress))
+        if (!IsInPreparation)
             throw new DomainException("Only fired or in-progress items can be marked as ready.");
 
         Status = OrderItemStatus.Ready;

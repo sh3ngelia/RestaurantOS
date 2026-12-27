@@ -52,7 +52,7 @@ public abstract class ApiTestBase
         return await PostAsync<TableResponse>(manager, "/api/tables", new CreateTableRequest(Factory.NextTableNumber(), 4));
     }
 
-    protected async Task<MenuItemResponse> CreateDishAsync(string name)
+    protected async Task<MenuItemResponse> CreateDishAsync(string name, Guid? stationId = null)
     {
         var manager = await LoginAsync(Manager);
         var stations = await manager.GetFromJsonAsync<List<StationResponse>>("/api/stations", Json);
@@ -63,7 +63,7 @@ public abstract class ApiTestBase
             null,
             12.50m,
             categories![0].Id,
-            stations!.First(s => s.Type == PreparationStation.Kitchen).Id,
+            stationId ?? stations!.First(s => s.Type == PreparationStation.Kitchen).Id,
             10,
             null);
 

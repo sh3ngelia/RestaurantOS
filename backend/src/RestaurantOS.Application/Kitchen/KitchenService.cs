@@ -18,6 +18,7 @@ public class KitchenService : IKitchenService
     private readonly IOrderRepository _orderRepository;
     private readonly ITableRepository _tableRepository;
     private readonly IStationRepository _stationRepository;
+    private readonly IUserRepository _userRepository;
     private readonly ICurrentUserService _currentUser;
     private readonly TimeProvider _timeProvider;
 
@@ -25,12 +26,14 @@ public class KitchenService : IKitchenService
         IOrderRepository orderRepository,
         ITableRepository tableRepository,
         IStationRepository stationRepository,
+        IUserRepository userRepository,
         ICurrentUserService currentUser,
         TimeProvider timeProvider)
     {
         _orderRepository = orderRepository;
         _tableRepository = tableRepository;
         _stationRepository = stationRepository;
+        _userRepository = userRepository;
         _currentUser = currentUser;
         _timeProvider = timeProvider;
     }
@@ -107,48 +110,77 @@ public class KitchenService : IKitchenService
         var orders = await _orderRepository.GetWithKitchenItemsAsync(stationId, stationType, cancellationToken);
         var tables = await _tableRepository.GetAllAsync(cancellationToken);
         var tableNumbers = tables.ToDictionary(t => t.Id, t => t.TableNumber);
+        var staffNames = (await _userRepository.GetAllAsync(cancellationToken)).ToDictionary(u => u.Id, u => u.FullName);
 
         return orders
-            .SelectMany(order => order.Items
+            .Select(order => (Order: order, Items: order.Items
                 .Where(i => i.RoundNumber is not null &&
                             (stationId is null || i.StationId == stationId) &&
                             (stationType is null || i.StationType == stationType))
-                .GroupBy(i => i.RoundNumber!.Value)
-                .Select(round => ToTicket(order, round.Key, round.ToList(), openStatuses, tableNumbers)))
-            .OrderBy(ticket => ticket.FiredAt)
+                .ToList()))
+            .OrderBy(ticket => OpenSince(ticket.Items, openStatuses))
+            .ThenBy(ticket => ticket.Order.OrderNumber)
+            .Select(ticket => ToTicket(ticket.Order, ticket.Items, openStatuses, tableNumbers, staffNames))
             .ToList();
     }
 
+    // A round that arrived while older items were still open doesn't move the ticket, not even once those
+    // are done. One that arrived on a finished ticket puts it behind the tables already waiting.
+    private static DateTime OpenSince(IReadOnlyList<OrderItem> items, OrderItemStatus[] openStatuses) =>
+        items
+            .Select(i => i.SentAt!.Value)
+            .Distinct()
+            .OrderDescending()
+            .First(sentAt => !items.Any(i =>
+                i.SentAt < sentAt && (openStatuses.Contains(i.Status) || i.ReadyAt > sentAt)));
+
     private static KitchenTicketResponse ToTicket(
         Order order,
-        int roundNumber,
         IReadOnlyList<OrderItem> items,
         OrderItemStatus[] openStatuses,
-        Dictionary<Guid, int> tableNumbers)
+        Dictionary<Guid, int> tableNumbers,
+        Dictionary<Guid, string> staffNames)
     {
-        var started = items.Any(i => i.Status is OrderItemStatus.InProgress or OrderItemStatus.Ready or OrderItemStatus.Served);
-        var sentAt = items.Min(i => i.SentAt) ?? order.CreatedAt;
+        // Not always round 1: that one may have been drinks only, which the kitchen never saw.
+        var firstRound = items.Min(i => i.RoundNumber!.Value);
         int? tableNumber = order.TableId is { } id && tableNumbers.TryGetValue(id, out var n) ? n : null;
 
         return new KitchenTicketResponse(
             order.Id,
             order.OrderNumber,
             tableNumber,
+            order.WaiterId is { } waiterId ? staffNames.GetValueOrDefault(waiterId) : null,
+            order.CurrentCourse,
+            order.NextCourse,
+            items.Where(i => openStatuses.Contains(i.Status)).Min(i => i.FiredAt),
+            items
+                .OrderBy(i => i.RoundNumber)
+                .ThenBy(i => i.Course)
+                .ThenBy(i => i.CreatedAt)
+                .GroupBy(i => (i.RoundNumber, i.Course, i.MenuItemId, i.MenuItemName, i.StationId, i.Notes, i.Allergens, i.SeatNumber, i.Status))
+                .Select(group => ToLine(group.ToList(), firstRound))
+                .ToList());
+    }
+
+    private static KitchenTicketItemResponse ToLine(IReadOnlyList<OrderItem> identical, int firstRound)
+    {
+        var item = identical[0];
+        var roundNumber = item.RoundNumber!.Value;
+
+        return new KitchenTicketItemResponse(
+            identical.Select(i => i.Id).ToList(),
+            item.MenuItemName,
+            identical.Sum(i => i.Quantity),
+            item.Course,
+            item.SeatNumber,
+            item.Notes,
+            item.Allergens.ToList(),
+            item.Status,
+            item.StationId,
+            item.StationName,
             roundNumber,
-            sentAt,
-            roundNumber > 1 && !started && items.Any(i => i.IsActive),
-            items.Where(i => openStatuses.Contains(i.Status)).Min(i => i.FiredAt) ?? items.Min(i => i.FiredAt) ?? sentAt,
-            items.OrderBy(i => i.Course).ThenBy(i => i.FiredAt).Select(i => new KitchenTicketItemResponse(
-                i.Id,
-                i.MenuItemName,
-                i.Quantity,
-                i.Course,
-                i.SeatNumber,
-                i.Notes,
-                i.Allergens.ToList(),
-                i.Status,
-                i.StationId,
-                i.StationName,
-                i.FiredAt)).ToList());
+            item.SentAt!.Value,
+            roundNumber > firstRound && item.Status is OrderItemStatus.Held or OrderItemStatus.Pending,
+            identical.Min(i => i.FiredAt));
     }
 }
