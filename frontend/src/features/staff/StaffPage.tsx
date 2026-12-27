@@ -180,7 +180,7 @@ export function StaffPage() {
           </div>
 
           <nav aria-label="Filter by role">
-            <ul className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <ul className="relative flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {(['all', ...ROLES] as const).map((role) => {
                 const active = roleFilter === role
                 const count = role === 'all' ? team.length : counts.byRole[role]

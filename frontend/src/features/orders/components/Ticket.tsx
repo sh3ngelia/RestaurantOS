@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChefHat, Flame, HandPlatter, LoaderCircle, Play, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ChefHat, Flame, HandPlatter, LoaderCircle, Pencil, Play, Send, Trash2, Undo2, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { COURSES, type ItemAction, type Order, type OrderItem } from '@/api/orders'
@@ -23,10 +23,10 @@ import {
   canUndoReady,
   canUndoServe,
   courseLabel,
-  draftItems,
   isEditable,
   isOpen,
   nextHeldCourse,
+  unsentItems,
 } from '../rules'
 import { ItemStatusChip } from './ItemStatusChip'
 
@@ -42,16 +42,18 @@ function busyKey(action: OrderAction): string | null {
 interface TicketProps {
   order: Order
   permissions: OrderPermissions
+  /** Phones: changes an unsent line. Sending happens in the bar at the bottom there. */
+  onEdit?: (item: OrderItem) => void
   className?: string
 }
 
-export function Ticket({ order, permissions, className }: TicketProps) {
+export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
   const orderAction = useOrderAction()
   const [cancelling, setCancelling] = useState<{ open: boolean; item: OrderItem | null }>({ open: false, item: null })
   // Status changes wait for the server's answer; these keys mark what's in flight.
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
   const editable = isOpen(order)
-  const drafts = draftItems(order)
+  const unsent = unsentItems(order)
   const nextCourse = nextHeldCourse(order)
   const lineCount = order.items.filter((i) => i.status !== 'Cancelled').length
 
@@ -134,6 +136,7 @@ export function Ticket({ order, permissions, className }: TicketProps) {
                           editable={editable}
                           permissions={permissions}
                           busyAction={ITEM_ACTIONS.find((a) => busy.has(`${item.id}:${a}`))}
+                          onEdit={onEdit && (() => onEdit(item))}
                           onQuantity={(quantity) => tap({ type: 'quantity', itemId: item.id, quantity })}
                           onRemove={() => tap({ type: 'remove', itemId: item.id }, undefined, `Couldn't remove ${item.name}`)}
                           onServe={() => tap({ type: 'item', itemId: item.id, action: 'serve' }, `${item.name} served`)}
@@ -191,19 +194,19 @@ export function Ticket({ order, permissions, className }: TicketProps) {
             )}
             <Button
               size="lg"
-              className="flex-1"
-              disabled={drafts.length === 0 || busy.has('send')}
+              className="flex-1 max-md:hidden"
+              disabled={unsent === 0 || busy.has('send')}
               aria-busy={busy.has('send')}
               onClick={() =>
                 tap(
                   { type: 'send' },
-                  `${drafts.length} ${drafts.length === 1 ? 'item' : 'items'} sent`,
+                  `${unsent} ${unsent === 1 ? 'item' : 'items'} sent`,
                   "Couldn't send the ticket",
                 )
               }
             >
               {busy.has('send') ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
-              {busy.has('send') ? 'Sending…' : drafts.length > 0 ? `Send ${drafts.length}` : 'Nothing to send'}
+              {busy.has('send') ? 'Sending…' : unsent > 0 ? `Send ${unsent}` : 'Nothing to send'}
             </Button>
           </div>
         )}
@@ -240,6 +243,7 @@ interface TicketLineProps {
   permissions: OrderPermissions
   /** The item action waiting for the server, if any; the line's other actions pause meanwhile. */
   busyAction?: ItemAction
+  onEdit?: () => void
   onQuantity: (quantity: number) => void
   onRemove: () => void
   onServe: () => void
@@ -255,6 +259,7 @@ function TicketLine({
   editable,
   permissions,
   busyAction,
+  onEdit,
   onQuantity,
   onRemove,
   onServe,
@@ -322,13 +327,20 @@ function TicketLine({
       </div>
 
       {editable && !done && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-9.5">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 md:pl-9.5">
           {draft && (
             <>
               <QuantityStepper label={`Quantity of ${item.name}`} value={item.quantity} onChange={onQuantity} />
               <LineIconButton label={`Remove ${item.name}`} onClick={onRemove} destructive>
                 <Trash2 aria-hidden="true" />
               </LineIconButton>
+              {onEdit && (
+                <Button size="sm" variant="outline" className="ml-auto" onClick={onEdit}>
+                  <Pencil aria-hidden="true" />
+                  Change
+                  <span className="sr-only"> {item.name}</span>
+                </Button>
+              )}
             </>
           )}
           {canServe(item) && (

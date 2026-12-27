@@ -1,8 +1,7 @@
 import type { KitchenTicket, KitchenTicketItem, KitchenView } from '@/api/kitchen'
 import type { StationType } from '@/api/stations'
-import { COURSES, type Course } from '@/api/orders'
+import type { Course } from '@/api/orders'
 import type { Role } from '@/config/roles'
-import { formatRestaurantTime } from '@/lib/dates'
 import type { StatusTone } from '@/lib/status-tones'
 
 // ── Ticket timing ────────────────────────────────────────────────────────────
@@ -28,14 +27,6 @@ export const TIME_STATE_TONES: Record<TicketTimeState, StatusTone> = {
   late: 'danger',
 }
 
-/** Elapsed time as mm:ss; minutes keep counting past 59 ("72:05"). */
-export function formatTimer(elapsedMs: number) {
-  const total = Math.max(0, Math.floor(elapsedMs / 1000))
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-}
-
 // ── Items ────────────────────────────────────────────────────────────────────
 
 /** Kitchen wording: Pending means the item is waiting for a cook; Held, for its course to be fired. */
@@ -57,15 +48,15 @@ export const KITCHEN_STATUS_TONES: Partial<Record<KitchenTicketItem['status'], S
   Cancelled: 'muted',
 }
 
-/** What a tap does to an item on a station screen: start it, then mark it ready. Held items don't move. */
-export function nextAction(item: KitchenTicketItem): 'start' | 'ready' | null {
-  if (item.status === 'Pending') return 'start'
+/** The kind of screen a ticket is on: it decides what a tap does, and when an item is finished there. */
+export type ScreenKind = KitchenView['kind']
+
+/** A station starts an item, then marks it ready. The pass only cares that it is ready, so one tap does it. Held items don't move. */
+export function nextAction(item: KitchenTicketItem, screen: ScreenKind): 'start' | 'ready' | null {
+  if (item.status === 'Pending') return screen === 'station' ? 'start' : 'ready'
   if (item.status === 'InProgress') return 'ready'
   return null
 }
-
-/** The kind of screen a ticket is on: it decides when an item is finished there. */
-export type ScreenKind = KitchenView['kind']
 
 /** Served and cancelled items need nothing more. A station is finished with a ready item too; the pass still has to send it out. */
 export const isDone = (item: KitchenTicketItem, screen: ScreenKind) =>
@@ -75,7 +66,11 @@ export const isDone = (item: KitchenTicketItem, screen: ScreenKind) =>
 export const isFinished = (ticket: KitchenTicket, screen: ScreenKind) => ticket.items.every((i) => isDone(i, screen))
 
 /** How many items on a ticket were not cancelled, counted like on the order screens. */
-export const itemCount = (ticket: KitchenTicket) => ticket.items.filter((i) => i.status !== 'Cancelled').length
+export const itemCount = (ticket: KitchenTicket) =>
+  ticket.items.filter((i) => i.status !== 'Cancelled').reduce((sum, i) => sum + i.quantity, 0)
+
+/** The identity of a line: it keeps its first item for as long as it exists. */
+export const lineKey = (item: KitchenTicketItem) => item.itemIds[0] as string
 
 /** The label of a finished ticket. */
 export function finishedLabel(ticket: KitchenTicket, screen: ScreenKind) {
@@ -83,98 +78,156 @@ export function finishedLabel(ticket: KitchenTicket, screen: ScreenKind) {
   return screen === 'station' ? 'Done' : 'Served'
 }
 
-/** A station's finished tickets, the latest round first: the one to take back is most likely a recent one. */
-export function doneTickets(tickets: readonly KitchenTicket[]) {
-  return tickets.filter((t) => isFinished(t, 'station')).sort((a, b) => b.sentAt.localeCompare(a.sentAt))
+/** When the waiter first and last sent something to this screen for the order. */
+export const firstSentAt = (ticket: KitchenTicket) => ticket.items.map((i) => i.sentAt).reduce((a, b) => (a < b ? a : b))
+export const lastSentAt = (ticket: KitchenTicket) => ticket.items.map((i) => i.sentAt).reduce((a, b) => (a > b ? a : b))
+
+/** Order ids of the tickets pinned on this device. */
+export type PinnedOrders = ReadonlySet<string>
+
+/** A station's finished tickets move to its Done section, unless someone pinned them to keep them in sight. */
+export const isInDoneSection = (ticket: KitchenTicket, screen: ScreenKind, pinned: PinnedOrders) =>
+  screen === 'station' && isFinished(ticket, screen) && !pinned.has(ticket.orderId)
+
+/** The Done section, the latest first: the one to take back is most likely a recent one. */
+export function doneTickets(tickets: readonly KitchenTicket[], screen: ScreenKind, pinned: PinnedOrders) {
+  return tickets.filter((t) => isInDoneSection(t, screen, pinned)).sort((a, b) => lastSentAt(b).localeCompare(lastSentAt(a)))
 }
 
 export function groupByCourse(items: KitchenTicketItem[]): { course: Course; items: KitchenTicketItem[] }[] {
-  return COURSES.map((course) => ({ course, items: items.filter((i) => i.course === course) })).filter((g) => g.items.length > 0)
+  return [...new Set(items.map((i) => i.course))].sort().map((course) => ({ course, items: items.filter((i) => i.course === course) }))
 }
+
+// ── Rounds ───────────────────────────────────────────────────────────────────
+
+export interface TicketRound {
+  roundNumber: number
+  sentAt: string
+  items: KitchenTicketItem[]
+  /** When its oldest item still open on this screen was fired; null when there is none. */
+  firedAt: string | null
+}
+
+/** The ticket's blocks: what was sent first, then each add-on with its own waiting time. */
+export function ticketRounds(ticket: KitchenTicket, screen: ScreenKind): TicketRound[] {
+  const rounds = new Map<number, TicketRound>()
+  for (const item of ticket.items) {
+    const round = rounds.get(item.roundNumber) ?? { roundNumber: item.roundNumber, sentAt: item.sentAt, items: [], firedAt: null }
+    round.items.push(item)
+    if (item.firedAt && !isDone(item, screen) && (!round.firedAt || item.firedAt < round.firedAt)) round.firedAt = item.firedAt
+    rounds.set(item.roundNumber, round)
+  }
+  return [...rounds.values()].sort((a, b) => a.roundNumber - b.roundNumber)
+}
+
+/** Portions added after the first send that nobody has started yet. */
+export const newPortions = (ticket: KitchenTicket) => ticket.items.filter((i) => i.isNew).reduce((sum, i) => sum + i.quantity, 0)
+
+/** Was on hold, its course has been fired since, and nobody has started it yet. */
+export const isJustFired = (item: KitchenTicketItem) => item.status === 'Pending' && item.firedAt !== null && item.firedAt > item.sentAt
+
+/** Add-ons on every ticket. On a pinned one also what was just fired: that is what it was pinned for. */
+export const isHighlighted = (item: KitchenTicketItem, pinned: boolean) => item.isNew || (pinned && isJustFired(item))
 
 // ── Held items ───────────────────────────────────────────────────────────────
 
 export const isHeld = (item: KitchenTicketItem) => item.status === 'Held'
 
 /** Fired items (to cook, ready or done) and held ones (waiting for their course), kept apart on the ticket. */
-export function splitHeld(ticket: KitchenTicket) {
-  return { active: ticket.items.filter((i) => !isHeld(i)), held: ticket.items.filter(isHeld) }
+export function splitHeld(items: readonly KitchenTicketItem[]) {
+  return { active: items.filter((i) => !isHeld(i)), held: items.filter(isHeld) }
 }
 
-/** All that is left on the ticket waits for its course: shown muted, after the tickets being cooked. */
+/** All that is left on the ticket waits for its course: shown muted, in its place among the others. */
 export function isHeldOnly(ticket: KitchenTicket, screen: ScreenKind) {
   const open = ticket.items.filter((i) => !isDone(i, screen))
   return open.length > 0 && open.every(isHeld)
 }
 
-/** An add-on waiting for someone to start it. One with only held items can't be started, so it waits with the others. */
-export const isNewAddOn = (ticket: KitchenTicket, screen: ScreenKind) => ticket.isNew && !isHeldOnly(ticket, screen)
-
-/** New add-ons first, then tickets being cooked, on hold and finished; oldest first in each, as the API sends them. */
-export function orderForDisplay(tickets: readonly KitchenTicket[], screen: ScreenKind) {
-  const rank = (ticket: KitchenTicket) =>
-    isNewAddOn(ticket, screen) ? 0 : isFinished(ticket, screen) ? 3 : isHeldOnly(ticket, screen) ? 2 : 1
+/** Pinned tickets, then open ones, then finished ones, each in the order the API sends them: the longest waiting first. */
+export function orderForDisplay(tickets: readonly KitchenTicket[], screen: ScreenKind, pinned: PinnedOrders) {
+  const rank = (ticket: KitchenTicket) => (pinned.has(ticket.orderId) ? 0 : isFinished(ticket, screen) ? 2 : 1)
   return [...tickets].sort((a, b) => rank(a) - rank(b))
 }
 
-/** An order has one ticket per round, so its id alone doesn't identify a ticket. */
-export const ticketKey = (ticket: KitchenTicket) => `${ticket.orderId}-${ticket.roundNumber}`
+/** Columns this close in height (in pixels, about a ticket's header) count as level. */
+const LEVEL_WITHIN = 72
 
-/** "Add-on #2 · 19:42", or null for the first round. */
-export function addOnLabel(ticket: KitchenTicket) {
-  if (ticket.roundNumber === 1) return null
-  return `Add-on #${ticket.roundNumber} · ${formatRestaurantTime(new Date(ticket.sentAt))}`
-}
-
-/** The course fire-next would send for an order: the lowest held one across all its rounds. Mirrors the API. */
-export function nextHeldCourse(tickets: readonly KitchenTicket[], orderId: string): Course | null {
-  const held = tickets.filter((t) => t.orderId === orderId).flatMap((t) => t.items.filter(isHeld).map((i) => i.course))
-  return COURSES.find((course) => held.includes(course)) ?? null
+/**
+ * Which column each ticket goes to, given their heights in display order: the one with room soonest, so an
+ * older ticket is never well below a newer one. Level columns fill from the left, so a row reads in order.
+ * The first tickets can keep a column they already have.
+ */
+export function placeInColumns(heights: readonly number[], columnCount: number, kept: readonly number[] = []): number[] {
+  const bottoms = Array.from({ length: columnCount }, () => 0)
+  return heights.map((height, index) => {
+    const soonest = Math.min(...bottoms)
+    const column = kept[index] ?? bottoms.findIndex((bottom) => bottom <= soonest + LEVEL_WITHIN)
+    bottoms[column] = (bottoms[column] ?? 0) + height
+    return column
+  })
 }
 
 /** Courses where everything fired and not yet served is Ready: the pass can send them out. Held items don't count. */
-export function readyCourses(ticket: KitchenTicket): Course[] {
-  return groupByCourse(splitHeld(ticket).active.filter((i) => !isDone(i, 'pass')))
+export function readyCourses(items: readonly KitchenTicketItem[]): Course[] {
+  return groupByCourse(splitHeld(items).active.filter((i) => !isDone(i, 'pass')))
     .filter((group) => group.items.every((i) => i.status === 'Ready'))
     .map((group) => group.course)
 }
 
 // ── All day ──────────────────────────────────────────────────────────────────
 
-/** The statuses the all-day count splits into, in reading order. Ready items are done and not counted. */
-export const ALL_DAY_STATUSES = ['InProgress', 'Pending', 'Held'] as const
-export type AllDayStatus = (typeof ALL_DAY_STATUSES)[number]
-
-export const ALL_DAY_LABELS: Record<AllDayStatus, string> = {
-  InProgress: 'cooking',
-  Pending: 'waiting',
-  Held: 'on hold',
-}
-
-export interface AllDayLine {
+export interface DishCount {
   name: string
   total: number
-  byStatus: Partial<Record<AllDayStatus, number>>
+  /** How many of them someone has already started. */
+  cooking: number
+  /** Where they go, in ticket order; null for a takeaway. */
+  tables: (number | null)[]
 }
 
-/**
- * "Pork Mtsvadi: 6 (2 cooking, 4 on hold)": quantities per dish across every ticket on screen,
- * split by status, largest first. Recomputed from the tickets, so it is as live as they are.
- */
-export function allDay(tickets: readonly KitchenTicket[]): AllDayLine[] {
-  const lines = new Map<string, AllDayLine>()
+export interface DishSummary {
+  /** Fired and not ready yet. */
+  makeNow: DishCount[]
+  /** On hold in the course their order fires next. Later courses aren't counted yet. */
+  prepareNext: DishCount[]
+}
+
+const isToMake = (item: KitchenTicketItem) => item.status === 'Pending' || item.status === 'InProgress'
+
+/** How many of each dish the tickets add up to, largest first, so a cook can make them in one go. */
+export function summariseDishes(tickets: readonly KitchenTicket[]): DishSummary {
+  return {
+    makeNow: countDishes(tickets, isToMake),
+    prepareNext: countDishes(tickets, (item, ticket) => isHeld(item) && item.course === ticket.nextCourse),
+  }
+}
+
+function countDishes(tickets: readonly KitchenTicket[], counts: (item: KitchenTicketItem, ticket: KitchenTicket) => boolean) {
+  const dishes = new Map<string, DishCount>()
   for (const ticket of tickets) {
-    for (const item of ticket.items) {
-      if (!(ALL_DAY_STATUSES as readonly string[]).includes(item.status)) continue
-      const status = item.status as AllDayStatus
-      const line = lines.get(item.name) ?? { name: item.name, total: 0, byStatus: {} }
-      line.total += item.quantity
-      line.byStatus[status] = (line.byStatus[status] ?? 0) + item.quantity
-      lines.set(item.name, line)
+    for (const item of ticket.items.filter((i) => counts(i, ticket))) {
+      const dish = dishes.get(item.name) ?? { name: item.name, total: 0, cooking: 0, tables: [] }
+      dish.total += item.quantity
+      if (!dish.tables.includes(ticket.tableNumber)) dish.tables.push(ticket.tableNumber)
+      if (item.status === 'InProgress') dish.cooking += item.quantity
+      dishes.set(item.name, dish)
     }
   }
-  return [...lines.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+  return [...dishes.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
 }
+
+/** "Table 9", "Tables 9, 12, takeaway". */
+export function tableList({ tables }: DishCount) {
+  const numbers = tables.filter((table) => table !== null).sort((a, b) => a - b)
+  const names = numbers.length === 0 ? [] : [`${numbers.length === 1 ? 'Table' : 'Tables'} ${numbers.join(', ')}`]
+  return [...names, ...(tables.includes(null) ? ['takeaway'] : [])].join(', ')
+}
+
+export const portions = (dishes: readonly DishCount[]) => dishes.reduce((sum, dish) => sum + dish.total, 0)
+
+/** Whether the ticket still has this dish to make, now or in any later course. */
+export const needsDish = (ticket: KitchenTicket, name: string) => ticket.items.some((i) => i.name === name && (isToMake(i) || isHeld(i)))
 
 /** Station screens and the Kitchen pass get the all-day panel; the wider overviews don't. */
 export function showsAllDay(view: KitchenView) {
@@ -185,10 +238,10 @@ export function showsAllDay(view: KitchenView) {
 
 /**
  * Kitchen, Bar and Manager use the Kitchen Display (see config/modules.ts); at a station, anyone
- * who can open it may start and ready items. On a pass, items are marked ready by the people who
- * own that type of station, or a Manager; Managers act on the all-stations view too.
+ * who can open it may start and ready items. On a pass, items are marked ready by the people who own
+ * that type of station, or a Manager; Managers act on the all-stations view too.
  */
-export function canMarkReadyOnPass(role: Role, type: StationType | null) {
+export function canAdvanceOnPass(role: Role, type: StationType | null) {
   if (role === 'Manager') return true
   return (type === 'Kitchen' && role === 'Kitchen') || (type === 'Bar' && role === 'Bar')
 }

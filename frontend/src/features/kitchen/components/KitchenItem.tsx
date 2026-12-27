@@ -1,134 +1,129 @@
-import { LoaderCircle, TriangleAlert, Undo2 } from 'lucide-react'
-
 import type { KitchenTicketItem } from '@/api/kitchen'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
-import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
-import { KITCHEN_STATUS_LABELS, KITCHEN_STATUS_TONES, isDone, type ScreenKind } from '../rules'
+import type { KitchenAction } from '../hooks'
+import { isDone, isHeld, isJustFired, nextAction, type ScreenKind } from '../rules'
+import { StatusMarker } from './StatusMarker'
 
-/** Allergens as large text tags in the warning colour, with a sentence for screen readers. */
-export function KitchenAllergens({ item }: { item: KitchenTicketItem }) {
+/** Small tags that follow the dish name and wrap with it, so none is ever cut off. */
+const INLINE_TAG = 'ml-1.5 inline-block align-[2px]'
+
+/** Opaque, so allergens are as easy to read on a pinned or highlighted ticket as on any other. */
+const ALLERGEN_TAG = 'rounded-sm border border-status-danger/40 bg-[color-mix(in_oklch,var(--status-danger)_10%,var(--card))] text-status-danger'
+
+function KitchenAllergens({ item }: { item: KitchenTicketItem }) {
   if (item.allergens.length === 0) return null
   return (
-    <p className="mt-2 flex flex-wrap items-center gap-1.5">
-      <span className="sr-only">Allergens: {item.allergens.join(', ')}.</span>
-      <TriangleAlert className="size-5 shrink-0 text-status-danger" aria-hidden="true" />
+    <>
+      <span className="sr-only">. Allergens: {item.allergens.join(', ')}.</span>
       {item.allergens.map((allergen) => (
         <span
           key={allergen}
           aria-hidden="true"
-          className={cn('rounded-sm border px-2 py-0.5 text-sm leading-5 font-semibold', STATUS_TONE_CLASSES.danger.chip)}
+          className={cn(INLINE_TAG, ALLERGEN_TAG, 'px-1 text-xs leading-4 font-semibold')}
         >
           {allergen}
         </span>
       ))}
-    </p>
+    </>
   )
 }
 
 interface KitchenItemProps {
   item: KitchenTicketItem
-  /** The pass shows which station makes it, and always its status. */
+  /** The pass also shows which station makes it. */
   screen: ScreenKind
-  /** What a tap does ("Start", "Ready"), or undefined for a read-only line. */
-  actionLabel?: string
-  onAction?: () => void
-  /** Takes a ready item back. Its own button, so a tap on the line can't undo it by accident. */
-  onUndo?: () => void
+  /** Added or fired since the cook last looked, and not started yet. */
+  highlighted?: boolean
   /** A request for this item is in flight; taps are ignored until it settles. */
   busy?: boolean
+  /** Left out where the item can only be read. */
+  onAdvance?: (action: KitchenAction) => void
 }
 
-/** One line on a ticket. The whole line is the tap target on a wall-mounted touch screen. */
-export function KitchenItem({ item, screen, actionLabel, onAction, onUndo, busy = false }: KitchenItemProps) {
-  const showStation = screen === 'pass'
-  const statusLabel = KITCHEN_STATUS_LABELS[item.status]
-  // Held lines recede: their section heading says why. Allergens stay red regardless.
-  const held = item.status === 'Held'
+/**
+ * One line on a ticket, and all of it is the control: at a station a tap starts the item and the next one
+ * makes it ready, on the pass one tap does. Taking a ready item back is its own button, so one tap too many
+ * can't undo it.
+ */
+export function KitchenItem({ item, screen, highlighted = false, busy = false, onAdvance }: KitchenItemProps) {
+  const action = nextAction(item, screen)
+  const ready = item.status === 'Ready'
   const done = isDone(item, screen)
-  const tone = done ? 'muted' : (KITCHEN_STATUS_TONES[item.status] ?? 'neutral')
-  const quiet = held || done
+  // Held lines recede: their section heading says why. Allergens stay red regardless.
+  const quiet = done || isHeld(item)
 
   const body = (
     <>
-      <span className={cn('w-10 shrink-0 leading-7 font-bold tabular-nums', quiet ? 'text-xl text-muted-foreground' : 'text-2xl')}>
+      <StatusMarker status={item.status} className="mt-px" />
+      <span className={cn('min-w-6.5 shrink-0 text-xl leading-5.5 font-bold tabular-nums', quiet && 'text-muted-foreground')}>
         {item.quantity}×
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 leading-5.5">
         <span
           className={cn(
-            'block leading-7 font-semibold break-words',
-            quiet ? 'text-lg text-muted-foreground' : 'text-xl',
+            'text-lg leading-5.5 font-semibold break-words',
+            quiet && 'text-muted-foreground',
             item.status === 'Cancelled' && 'line-through',
           )}
         >
           {item.name}
         </span>
-        {(item.seatNumber !== null || item.notes || showStation) && (
-          <span className={cn('mt-0.5 block text-base', quiet ? 'text-muted-foreground' : 'text-foreground/85')}>
-            {showStation && <span className="text-muted-foreground">{item.stationName}</span>}
-            {showStation && (item.seatNumber !== null || item.notes) && <span aria-hidden="true"> · </span>}
-            {item.seatNumber !== null && <span className="font-medium">Seat {item.seatNumber}</span>}
-            {item.seatNumber !== null && item.notes && <span aria-hidden="true"> · </span>}
-            {item.notes && <span className="font-medium">{item.notes}</span>}
-          </span>
-        )}
-        {!done && <KitchenAllergens item={item} />}
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1.5">
-        {statusLabel && !held && (showStation || item.status !== 'Pending') && (
-          <StatusChip tone={tone} className="h-6 px-2 text-sm">
-            {statusLabel}
+        {highlighted && <span className="sr-only">, {isJustFired(item) ? 'just fired' : 'new'}</span>}
+        {item.seatNumber !== null && <span className={cn(INLINE_TAG, 'text-sm leading-4 font-medium')}>Seat {item.seatNumber}</span>}
+        <KitchenAllergens item={item} />
+        {screen === 'pass' && <span className={cn(INLINE_TAG, 'text-xs leading-4 text-muted-foreground')}>{item.stationName}</span>}
+        {item.status === 'Cancelled' && (
+          <StatusChip tone="muted" className="ml-1.5 h-4.5 px-1 align-[2px]">
+            Cancelled
           </StatusChip>
         )}
-        {actionLabel && (
-          <span
-            aria-hidden="true"
-            className={cn(
-              'inline-flex h-10 min-w-20 items-center justify-center gap-1.5 rounded-md border px-3 text-base font-semibold',
-              actionLabel === 'Start' ? 'border-border-strong text-foreground' : 'border-status-active bg-status-active text-background',
-            )}
-          >
-            {busy && <LoaderCircle className="size-4 animate-spin" />}
-            {actionLabel}
+        {item.notes && (
+          <span className={cn('block text-base leading-5 font-medium break-words', quiet ? 'text-muted-foreground' : 'text-foreground/85')}>
+            {item.notes}
           </span>
-        )}
-        {onUndo && (
-          <Button variant="outline" className="h-10 px-3 text-base" onClick={onUndo} disabled={busy} aria-busy={busy}>
-            {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
-            Undo
-            <span className="sr-only">, {item.name} is not ready</span>
-          </Button>
         )}
       </span>
     </>
   )
-
-  const lineClass = cn(
-    'flex w-full items-start gap-3 px-4 py-3 text-left',
-    item.status === 'InProgress' && 'bg-status-active/5',
-    item.status === 'Ready' && !done && 'bg-status-attention/8',
-  )
-
-  if (!actionLabel || !onAction) return <div className={lineClass}>{body}</div>
+  const lineClass = 'flex min-w-0 flex-1 items-start gap-1.5 px-2 py-px text-left touch:min-h-11 touch:py-2.5'
 
   return (
-    <button
-      type="button"
-      onClick={onAction}
-      disabled={busy}
-      aria-busy={busy}
-      aria-label={`${item.quantity} ${item.name}${item.seatNumber !== null ? `, seat ${item.seatNumber}` : ''}${
-        item.allergens.length ? `, contains ${item.allergens.join(', ')}` : ''
-      }${statusLabel ? `, ${statusLabel.toLowerCase()}` : ''}. ${actionLabel}`}
+    <div
       className={cn(
-        lineClass,
-        'min-h-16 outline-none transition-colors duration-150 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        'disabled:cursor-wait',
+        'flex items-center',
+        item.status === 'InProgress' && 'bg-status-active/8',
+        ready && !done && 'bg-status-attention/8',
+        highlighted && 'bg-status-attention/15 shadow-[inset_4px_0_0_var(--status-attention)]',
       )}
     >
-      {body}
-    </button>
+      {onAdvance && (action || ready) ? (
+        // A ready line stays a button that does nothing, so the tap that finished it doesn't drop a keyboard user's focus.
+        <button
+          type="button"
+          title={action === 'start' ? 'Start' : action === 'ready' ? 'Mark ready' : undefined}
+          tabIndex={action ? undefined : -1}
+          aria-disabled={!action || busy}
+          aria-busy={busy}
+          onClick={() => action && !busy && onAdvance(action)}
+          className={cn(
+            lineClass,
+            'outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+            action ? 'cursor-pointer hover:bg-foreground/8 active:bg-foreground/12' : 'cursor-default',
+          )}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={lineClass}>{body}</div>
+      )}
+      {onAdvance && ready && (
+        <Button variant="outline" size="sm" className="mr-1.5 h-5.5 px-2 text-xs" onClick={() => onAdvance('undo-ready')} disabled={busy}>
+          Undo
+          <span className="sr-only">, {item.name} is not ready</span>
+        </Button>
+      )}
+    </div>
   )
 }

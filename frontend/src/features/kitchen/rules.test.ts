@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { doneTickets, isFinished, isHighlighted, needsDish, nextAction, orderForDisplay, placeInColumns, summariseDishes, tableList } from './rules.ts'
+import { line, ticket } from './test-tickets.ts'
+
+const nothingPinned = new Set<string>()
+const ids = (tickets: { orderId: string }[]) => tickets.map((t) => t.orderId)
+
+test('at a station a tap starts an item, and the next one makes it ready', () => {
+  assert.equal(nextAction(line(), 'station'), 'start')
+  assert.equal(nextAction(line({ status: 'InProgress' }), 'station'), 'ready')
+})
+
+test('on the pass one tap makes an item ready, started or not', () => {
+  assert.equal(nextAction(line(), 'pass'), 'ready')
+  assert.equal(nextAction(line({ status: 'InProgress' }), 'pass'), 'ready')
+})
+
+test('a tap does nothing to items on hold or ready', () => {
+  for (const screen of ['station', 'pass'] as const) {
+    assert.equal(nextAction(line({ status: 'Held' }), screen), null)
+    assert.equal(nextAction(line({ status: 'Ready' }), screen), null)
+  }
+})
+
+test('a ticket with an item on hold is not done, though everything fired is', () => {
+  const waiting = ticket('a', [line({ status: 'Ready' }), line({ status: 'Held', course: 'Course2' })])
+
+  assert.equal(isFinished(waiting, 'station'), false)
+  assert.deepEqual(doneTickets([waiting], 'station', nothingPinned), [])
+})
+
+test('pinned tickets come first, then open ones, then finished ones', () => {
+  const tickets = [
+    ticket('finished', [line({ status: 'Served' })]),
+    ticket('older', [line()]),
+    ticket('newer', [line()]),
+    ticket('pinned', [line()]),
+    ticket('pinned and finished', [line({ status: 'Served' })]),
+  ]
+
+  const shown = orderForDisplay(tickets, 'pass', new Set(['pinned and finished', 'pinned']))
+
+  assert.deepEqual(ids(shown), ['pinned', 'pinned and finished', 'older', 'newer', 'finished'])
+})
+
+test('a finished ticket stays out of the Done section while it is pinned', () => {
+  const tickets = [ticket('a', [line({ status: 'Ready' })]), ticket('b', [line({ status: 'Ready' })])]
+
+  assert.deepEqual(ids(doneTickets(tickets, 'station', new Set(['a']))), ['b'])
+})
+
+test('a course that was just fired is highlighted on a pinned ticket only', () => {
+  const fired = line({ course: 'Course2', firedAt: '2026-01-05T18:20:00.000Z' })
+
+  assert.equal(isHighlighted(fired, true), true)
+  assert.equal(isHighlighted(fired, false), false)
+})
+
+test('on a pinned ticket, items fired when they were sent or already started are not highlighted', () => {
+  const started = line({ course: 'Course2', firedAt: '2026-01-05T18:20:00.000Z', status: 'InProgress' })
+
+  assert.equal(isHighlighted(line(), true), false)
+  assert.equal(isHighlighted(started, true), false)
+})
+
+test('Make now adds up fired, unfinished items across tables', () => {
+  const tickets = [
+    ticket('a', [line({ quantity: 2 }), line({ name: 'Lobio', status: 'Ready' })]),
+    ticket('b', [line({ quantity: 3, status: 'InProgress' }), line({ name: 'Pkhali' })], { tableNumber: 2 }),
+  ]
+
+  assert.deepEqual(summariseDishes(tickets).makeNow, [
+    { name: 'Khinkali', total: 5, cooking: 3, tables: [1, 2] },
+    { name: 'Pkhali', total: 1, cooking: 0, tables: [2] },
+  ])
+})
+
+test('Prepare next counts only the course each order fires next', () => {
+  const held = (course: 'Course2' | 'Course3', name: string) => line({ status: 'Held', course, name })
+  const tickets = [
+    ticket('a', [held('Course2', 'Mtsvadi'), held('Course3', 'Churchkhela')], { nextCourse: 'Course2' }),
+    ticket('b', [held('Course3', 'Mtsvadi')], { nextCourse: 'Course3', tableNumber: null }),
+    // Its next course is another station's.
+    ticket('c', [held('Course3', 'Mtsvadi')], { nextCourse: 'Course2', tableNumber: 3 }),
+  ]
+
+  const { prepareNext } = summariseDishes(tickets)
+
+  assert.deepEqual(prepareNext, [{ name: 'Mtsvadi', total: 2, cooking: 0, tables: [1, null] }])
+  assert.deepEqual(prepareNext.map(tableList), ['Table 1, takeaway'])
+})
+
+test('a picked dish is on the tickets that still have to make it', () => {
+  assert.equal(needsDish(ticket('a', [line({ status: 'Held' })]), 'Khinkali'), true)
+  assert.equal(needsDish(ticket('b', [line({ status: 'Ready' })]), 'Khinkali'), false)
+  assert.equal(needsDish(ticket('c', [line({ name: 'Lobio' })]), 'Khinkali'), false)
+})
+
+test('each ticket goes to the column that has room soonest', () => {
+  assert.deepEqual(placeInColumns([500, 100, 300, 100, 100], 3), [0, 1, 2, 1, 1])
+})
+
+test('columns that are nearly level fill from the left', () => {
+  assert.deepEqual(placeInColumns([260, 240, 200, 300, 300, 300], 3), [0, 1, 2, 0, 1, 2])
+})
+
+test('tickets keep the columns they had, and the ones after them fill up around them', () => {
+  assert.deepEqual(placeInColumns([100, 400, 100, 100], 2, [0, 0, 1]), [0, 0, 1, 1])
+})

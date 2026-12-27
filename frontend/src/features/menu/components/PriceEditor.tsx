@@ -106,7 +106,7 @@ export function PriceEditor({ item, editable, muted = false }: PriceEditorProps)
           aria-invalid={!!error}
           aria-describedby={error ? `${inputId}-error` : `${inputId}-hint`}
           className={cn(
-            'h-8 w-28 rounded-md border border-ring bg-sunken pr-2 pl-6 text-right text-sm font-medium tabular-nums outline-none',
+            'h-8 w-28 rounded-md border border-ring bg-sunken pr-2 pl-6 text-right text-sm font-medium tabular-nums outline-none touch:h-11 touch:text-base',
             'ring-1 ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive',
           )}
         />

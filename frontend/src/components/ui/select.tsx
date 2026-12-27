@@ -13,7 +13,7 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'touch-target flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-sunken px-3 text-left text-sm text-foreground',
+        'touch-target flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-sunken px-3 text-left text-sm text-foreground touch:text-base',
         'transition-[border-color,box-shadow] duration-150 outline-none hover:border-border-strong',
         'focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring data-placeholder:text-muted-foreground/70',
         'aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive disabled:cursor-not-allowed disabled:opacity-60',

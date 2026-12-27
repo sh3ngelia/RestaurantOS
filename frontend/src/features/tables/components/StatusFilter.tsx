@@ -16,7 +16,7 @@ interface StatusFilterProps {
 export function StatusFilter({ activeId, counts, total }: StatusFilterProps) {
   return (
     <nav aria-label="Filter tables by status">
-      <ul className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ul className="relative flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {STATUS_FILTERS.map((filter) => {
           const active = filter.id === activeId
           const count = filter.status ? counts[filter.status] : total

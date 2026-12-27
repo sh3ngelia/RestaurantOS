@@ -30,7 +30,8 @@ export function CategoryNav({ entries, activeId, defaultId, className }: Categor
       </p>
       <ul
         className={cn(
-          'flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          // Positioned, or the sr-only counts of chips out of view would widen the page.
+          'relative flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
           'lg:flex-col lg:gap-0.5 lg:overflow-visible',
         )}
       >

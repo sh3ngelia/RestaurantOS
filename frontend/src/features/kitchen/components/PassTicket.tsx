@@ -2,82 +2,52 @@ import { Flame, LoaderCircle } from 'lucide-react'
 
 import type { KitchenTicket } from '@/api/kitchen'
 import type { Course } from '@/api/orders'
-import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { notifyOrderError, useOrder } from '@/features/orders/hooks'
 import { courseLabel, lastCourseReady } from '@/features/orders/rules'
-import { useFireNext } from '../hooks'
-import { groupByCourse, nextAction, readyCourses, splitHeld } from '../rules'
-import { HeldItems } from './HeldItems'
-import { KitchenItem } from './KitchenItem'
-import { TicketFrame } from './TicketFrame'
+import { useFireNext, type KitchenAction } from '../hooks'
+import { isHeld, readyCourses, ticketRounds } from '../rules'
+import { TicketFrame, type TicketMarks } from './TicketFrame'
+import { TicketRounds } from './TicketRounds'
 
-interface PassTicketProps {
+interface PassTicketProps extends TicketMarks {
   ticket: KitchenTicket
   now: Date
   /** The people who own this type of station, and Managers, may mark items ready and take that back. */
-  canMarkReady: boolean
+  canAdvance: boolean
   /** Kitchen and Manager may fire the next held course. */
   canFire: boolean
-  /** The order's next held course; it may be on the ticket of another round. */
-  nextCourse: Course | null
   inFlight: ReadonlySet<string>
-  onReady: (itemIds: string[]) => void
-  onUndoReady: (itemIds: string[]) => void
+  onAdvance: (itemIds: string[], action: KitchenAction) => void
 }
 
 /**
- * One round of an order on the pass: every fired item with its station and status, which courses can go,
- * and the held courses still to fire, with how long ago the course before them was ready. Served and
- * cancelled items stay on it until the order is closed.
+ * An order on the pass: every fired item with its station and status, which courses can go, and the
+ * held courses still to fire, with how long ago the course before them was ready. Served and cancelled
+ * items stay on it until the order is closed.
  */
-export function PassTicket({ ticket, now, canMarkReady, canFire, nextCourse, inFlight, onReady, onUndoReady }: PassTicketProps) {
-  const { active, held } = splitHeld(ticket)
-  const goes = readyCourses(ticket)
-  const ready = new Set(goes)
-  const heldCourse = held.some((item) => item.course === nextCourse) ? nextCourse : null
+export function PassTicket({ ticket, now, canAdvance, canFire, inFlight, onAdvance, ...marks }: PassTicketProps) {
+  const canGo = ticketRounds(ticket, 'pass').some((round) => readyCourses(round.items).length > 0)
+  // Nothing on a bar screen is ever on hold, even when the kitchen's part of the order is.
+  const heldCourse = ticket.items.some(isHeld) ? ticket.nextCourse : null
 
   return (
     <TicketFrame
       ticket={ticket}
       screen="pass"
       now={now}
-      highlight={goes.length > 0}
-      badge={
-        goes.length > 0 && (
-          <StatusChip tone="attention" className="h-7 px-2 text-base">
-            Ready to go
-          </StatusChip>
-        )
-      }
+      {...marks}
+      highlight={canGo}
       footer={heldCourse && <FireNext ticket={ticket} course={heldCourse} now={now} canFire={canFire} />}
     >
-      {groupByCourse(active).map(({ course, items }) => (
-        <section key={course} aria-label={courseLabel(course)} className="border-b border-border last:border-b-0">
-          <h3 className="flex items-center justify-between gap-2 px-4 pt-2.5 text-sm font-semibold text-muted-foreground">
-            {courseLabel(course)}
-            {ready.has(course) && <span className="text-status-attention">Ready to go</span>}
-          </h3>
-          <ul className="divide-y divide-border">
-            {items.map((item) => {
-              const actionable = canMarkReady && nextAction(item) !== null
-              return (
-                <li key={item.id}>
-                  <KitchenItem
-                    item={item}
-                    screen="pass"
-                    actionLabel={actionable ? 'Ready' : undefined}
-                    onAction={actionable ? () => onReady([item.id]) : undefined}
-                    onUndo={canMarkReady && item.status === 'Ready' ? () => onUndoReady([item.id]) : undefined}
-                    busy={inFlight.has(item.id)}
-                  />
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      ))}
-      <HeldItems items={held} screen="pass" />
+      <TicketRounds
+        ticket={ticket}
+        screen="pass"
+        now={now}
+        pinned={marks.pinned}
+        inFlight={inFlight}
+        onAdvance={canAdvance ? onAdvance : undefined}
+      />
     </TicketFrame>
   )
 }
@@ -106,16 +76,16 @@ function FireNext({ ticket, course, now, canFire }: { ticket: KitchenTicket; cou
   }
 
   return (
-    <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {cue && (
-        <p className="text-base font-medium text-foreground" aria-live="polite">
+        <p className="px-0.5 text-xs font-medium text-foreground" aria-live="polite">
           {cue}
         </p>
       )}
       {canFire && (
         <Button
-          size="lg"
-          className="h-12 w-full text-base"
+          size="sm"
+          className="h-7 flex-1 px-2 text-sm"
           disabled={fire.isPending}
           aria-busy={fire.isPending}
           onClick={() =>

@@ -24,6 +24,7 @@ Open http://localhost:5173 and sign in with the seeded manager account (`Seed:Ma
 | `npm run build`     | Type-check (`tsc -b`) and build to `dist/`     |
 | `npm run preview`   | Serve the production build locally            |
 | `npm run lint`      | ESLint (TypeScript, React Hooks, Fast Refresh) |
+| `npm test`          | Rule tests (`*.test.ts`) with Node's own runner |
 | `npm run typecheck` | Type-check only                                |
 
 ### Configuration
@@ -59,7 +60,7 @@ src/
 │   ├── dashboard/        Greeting, placeholder stats, module cards
 │   ├── tables/           Tables module: floor page, status model, hooks, validation, permissions
 │   │   └── components/   Table card + quick actions, SVG table shape, filters, occupancy bar, form
-│   ├── kitchen/          Kitchen Display: page, ticket timing rules, station choice, optimistic hooks, full screen
+│   ├── kitchen/          Kitchen Display: page, ticket rules, pins, station choice, optimistic hooks, full screen
 │   │   └── components/   Ticket frame + timer, station ticket, pass ticket, item line with allergens
 │   ├── orders/           Orders module: overview, order screen, domain rules, hooks, permissions
 │   │   └── components/   Table cards, menu browser, quick-add sheet, ticket, status chips
@@ -342,25 +343,28 @@ The screens at the stations and the passes. **Kitchen Display** (`/m/kitchen`) i
 **Built for the wall.**
 - **Readable at a distance:** large type, high contrast and few controls.
 - **Full screen** hides the sidebar and top bar and asks the browser for full screen through the Fullscreen API. Where the API isn't available, as on iPhone Safari, the chrome is still hidden. Esc or the button leaves full screen, and so does leaving the page.
-- **Tickets** run left to right, oldest first, and wrap to fill the screen. Each shows the table number large, the order number small, and the time since it was fired as mm:ss, ticking every second.
-- **Time states:** under 10 minutes is normal; from 10 minutes the timer and frame turn to the accent; from 15 minutes they turn red, with "Late" written out. The thresholds are `TICKET_WARNING_MINUTES` and `TICKET_LATE_MINUTES` in [rules.ts](src/features/kitchen/rules.ts).
-- **Lines** are grouped by course: quantity, name, seat, notes, and allergens as large red text tags with a warning icon. Allergens are never shown by colour alone.
-- **Held items** (sent, but waiting for their course to be fired; `firedAt` is null) sit in a muted "Mains on hold" group at the bottom of their ticket, with no actions: the API refuses to start them. A ticket with only held items has nothing to cook, so it shows "On hold" instead of a timer, is drawn muted and dashed, and comes after the tickets being cooked. The ticket count in the header counts the two apart ("4 tickets · 1 on hold").
+- **One ticket per order**, with every add-on in its own block on it ("Added 23:06"). Tickets stack in columns without gaps, pinned ones first, then the oldest first: the first row reads left to right, and each next ticket goes where there is room soonest. A ticket keeps its column while it grows or shrinks.
+- **Header:** two lines. Table number, short order number and minutes waiting; then the waiter, when the first items were sent and the course the order is at.
+- **Time states:** under 10 minutes is normal; from 10 minutes the time and frame turn to the accent; from 15 minutes they turn red. The thresholds are `TICKET_WARNING_MINUTES` and `TICKET_LATE_MINUTES` in [rules.ts](src/features/kitchen/rules.ts).
+- **Lines** are grouped by course: a status marker with its own shape (empty circle waiting, half full in progress, tick ready, two bars on hold), quantity, name, seat, notes, and allergens as red text tags. Identical items share a line. Allergens are never shown by colour alone.
+- **Held items** (sent, but waiting for their course to be fired; `firedAt` is null) sit in a muted "Course 2 on hold" group with no actions: the API refuses to start them. A ticket with items on hold is never done. With only held items left it shows "On hold" instead of a time, muted and dashed, in its place among the others. The count in the header counts the two apart ("4 tickets · 1 on hold").
+- **Pins:** one tap pins a ticket on this device ([pins.ts](src/features/kitchen/pins.ts), `localStorage`). It moves to the front on a blue background and stays there, finished or not, until it is unpinned or the order ends. Bumping it asks first, and the items of a course fired later are highlighted on it.
 
 **Station screen.**
-- **Tap to advance:** tap a line to move it on. Waiting (`Pending`) items show **Start**, which moves them to Preparing (`POST …/start`); Preparing items show **Ready** (`POST …/ready`). Ready items leave the station's screen, and an emptied ticket leaves with them.
-- **Bump ticket** marks every remaining fired item on the ticket ready. Held items stay, so a ticket can turn into an on-hold ticket rather than disappear.
-- **Optimistic:** every cached ticket list (each station and the pass) changes at once. If the API refuses, everything rolls back and the 400 `detail` appears as a toast. A bump sends one request per item; if any of them fails, the whole bump rolls back and the refetch shows what actually went through.
+- **Tap to advance:** the whole line is a button. The first tap starts the item (`POST …/start`), the next marks it ready (`POST …/ready`), and a ready item has **Undo**. A finished ticket moves to the **Done** section until its order ends.
+- **Bump ticket** marks every remaining fired item on the ticket ready, in one request. Held items stay as they are.
+- **Optimistic:** every cached ticket list (each station and the pass) changes at once. If the API refuses, everything rolls back and the 400 `detail` appears as a toast.
 - **No double steps:** a line ignores taps while its request is in flight, so a double tap can't skip from Waiting to Ready.
 
-**All day.** On every station screen and on the Kitchen pass, a compact count of everything on screen per dish, e.g. "Pork Mtsvadi 6 (2 cooking, 4 on hold)", split into the statuses present (cooking, waiting, on hold; Ready items are done and not counted) and sorted by total, largest first. It is computed from the tickets on screen, so it changes with them. On wide screens (from the `xl` breakpoint) it is a side panel beside the tickets; on tablets it is a bar above them showing the top three, which opens into the full list.
+**All day.** On every station screen and on the Kitchen pass, what the tickets on screen add up to per dish, across tables. **Make now** counts fired, unfinished items; **Prepare next** counts items on hold in the course their order fires next. Tapping a dish highlights the tickets that contain it and lists the tables. It is a panel beside the tickets on wide screens and a collapsible bar above them on narrower ones.
 
 **Pass screens** (Kitchen pass, Bar overview, All stations).
-- **One card per order:** every item of that type (or every item, on All stations) with its station name and status (Waiting, Preparing, Ready). Ready lines are tinted in the accent.
+- **Same tickets, wider view:** every item of that type (or every item, on All stations) with its station name. Ready lines are tinted in the accent.
+- **One tap makes an item ready**, whether a station has started it or not. **Undo** takes it back.
 - **Ready to go:** when every fired item in a course is Ready, that course and the card say "Ready to go", and the card is outlined in the accent.
-- **Held courses:** shown muted at the bottom with their station names, like on station screens. "Ready to go" only looks at fired items.
-- **Fire next:** on the Kitchen pass only, on a ticket with held items, Kitchen and Manager get **Fire mains** / **Fire desserts**, labelled from the lowest held course, which calls `POST /api/orders/{orderId}/fire-next`. It waits for the server, then refreshes; a refusal shows the 400 `detail` as a toast.
-- **Timing cue:** above the button, how long ago the course before the held one was marked ready ("Starters ready 6 min ago"), or "Starters not all ready yet". Ticket items carry no `readyAt`, so this comes from the order itself (`GET /api/orders/{id}`, cached under the same key `OrderChanged` refreshes), fetched only for tickets with held items.
+- **Held courses:** shown muted with their station names, like on station screens. "Ready to go" only looks at fired items.
+- **Fire next:** on the Kitchen pass only, on a ticket with held items, Kitchen and Manager get **Fire course 2**, which calls `POST /api/orders/{orderId}/fire-next`. It waits for the server, then refreshes; a refusal shows the 400 `detail` as a toast.
+- **Timing cue:** above the button, how long ago the course before the held one was marked ready ("Course 1 ready 6 min ago"), or "Course 1 not all ready yet". Ticket items carry no `readyAt`, so this comes from the order itself (`GET /api/orders/{id}`, cached under the same key `OrderChanged` refreshes), fetched only for tickets with held items.
 - **Who can act:** on a pass, the people who own that type of station mark items ready (Kitchen on the Kitchen pass, Bar on All bars), and Managers on any pass. Firing belongs to Kitchen and Manager on the Kitchen pass.
 
 **Empty:** "No open tickets".

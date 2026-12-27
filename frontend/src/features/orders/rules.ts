@@ -1,3 +1,4 @@
+import type { MenuItem } from '@/api/menu'
 import { COURSES, type Course, type Order, type OrderItem, type OrderItemStatus } from '@/api/orders'
 import { formatPrice } from '@/lib/format'
 import type { StatusTone } from '@/lib/status-tones'
@@ -66,6 +67,25 @@ export const canMarkReady = (item: OrderItem) => item.status === 'Pending' || it
 export const isOpen = (order: Order) => order.status === 'Opened'
 export const draftItems = (order: Order) => order.items.filter((i) => i.status === 'Draft')
 
+/** Items are counted by quantity: three taps on a dish are three items, whether or not they share a line. */
+export const countItems = (items: readonly OrderItem[]) => items.reduce((sum, i) => sum + i.quantity, 0)
+export const unsentItems = (order: Order) => countItems(draftItems(order))
+
+/** Mirrors AddOrderItemRequestValidator. */
+export const ITEM_LIMITS = { quantityMax: 50, notes: 500 } as const
+
+/** The unsent line of a dish that nobody has changed: adding the dish again raises its quantity. */
+export const plainDraft = (order: Order, dish: MenuItem) =>
+  order.items.find(
+    (i) =>
+      isEditable(i) &&
+      i.menuItemId === dish.id &&
+      i.course === dish.defaultCourse &&
+      i.notes === null &&
+      i.seatNumber === null &&
+      i.quantity < ITEM_LIMITS.quantityMax,
+  )
+
 /** Fire next takes the lowest held course. */
 export function nextHeldCourse(order: Order): Course | null {
   const held = order.items.filter((i) => i.status === 'Held').map((i) => i.course)
@@ -132,11 +152,17 @@ export const canPay = (order: Order) => isOpen(order) && order.balance > 0
 /** Null when the order can be closed, otherwise the reason it can't (for the tooltip). */
 export function closeBlocker(order: Order): string | null {
   if (!isOpen(order)) return 'This order is no longer open.'
-  const active = order.items.filter((i) => i.status !== 'Served' && i.status !== 'Cancelled').length
+  const active = countItems(order.items.filter((i) => i.status !== 'Served' && i.status !== 'Cancelled'))
   if (active > 0) return `${active} ${active === 1 ? 'item is' : 'items are'} still to be served or cancelled.`
   if (!order.items.some((i) => i.status === 'Served')) return 'Nothing has been served yet. Cancel the order instead.'
   if (order.balance > 0) return `${formatPrice(order.balance)} is still open on this bill. Take the payment first.`
   return null
+}
+
+/** What the order needs next, for the one main button on a phone: send, then pay, then close. */
+export function nextStep(order: Order): 'send' | 'pay' | 'close' {
+  if (draftItems(order).length > 0 || order.items.length === 0) return 'send'
+  return canPay(order) ? 'pay' : 'close'
 }
 
 /** Total of everything not cancelled, as the server computes TotalAmount. */
@@ -147,7 +173,7 @@ export function orderTotal(items: OrderItem[]) {
 // ── Summaries ────────────────────────────────────────────────────────────────
 
 export interface OrderSummary {
-  /** Lines that aren't cancelled. */
+  /** Everything that isn't cancelled. */
   items: number
   ready: number
   preparing: number
@@ -158,9 +184,9 @@ export interface OrderSummary {
 }
 
 export function summarizeOrder(order: Order): OrderSummary {
-  const count = (s: OrderItemStatus) => order.items.filter((i) => i.status === s).length
+  const count = (s: OrderItemStatus) => countItems(order.items.filter((i) => i.status === s))
   return {
-    items: order.items.filter((i) => i.status !== 'Cancelled').length,
+    items: countItems(order.items.filter((i) => i.status !== 'Cancelled')),
     ready: count('Ready'),
     preparing: count('InProgress'),
     sent: count('Pending'),
@@ -185,7 +211,7 @@ export function summaryParts(order: Order, now?: Date): { key: keyof OrderSummar
   const held = heldCourseInfo(order)
   if (held) {
     const minutes = now && held.previousFiredAt ? Math.max(0, Math.floor((now.getTime() - Date.parse(held.previousFiredAt)) / 60_000)) : null
-    parts.push({ key: 'held', text: `${courseLabel(held.course)} held${minutes !== null ? ` · ${minutes} min` : ''}` })
+    parts.push({ key: 'held', text: `${courseLabel(held.course)} held${minutes !== null ? ` · ${minutes}\u00a0min` : ''}` })
   }
   return parts
 }

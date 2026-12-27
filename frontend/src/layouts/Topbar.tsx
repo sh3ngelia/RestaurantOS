@@ -18,7 +18,7 @@ export function Topbar({ onOpenNav, navOpen }: { onOpenNav: () => void; navOpen:
   const title = useSectionTitle()
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] sm:px-6">
       <Button
         variant="ghost"
         size="icon"

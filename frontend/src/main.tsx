@@ -8,6 +8,7 @@ import { ApiError } from '@/api/errors'
 import { ThemeProvider } from '@/components/theme/ThemeProvider'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { trackKeyboardInset } from '@/lib/keyboard-inset'
 import { router } from '@/router'
 import './index.css'
 
@@ -23,6 +24,8 @@ const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 })
+
+trackKeyboardInset()
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Root element #root not found')

@@ -9,8 +9,10 @@ export function OrderHeadline({ order, className }: { order: Order; className?: 
   const { items } = summarizeOrder(order)
   return (
     <span className={cn('flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground tabular-nums', className)}>
-      <span className="font-medium text-foreground">#{order.orderNumber}</span>
-      <span aria-hidden="true">·</span>
+      <span className="font-medium text-foreground max-sm:w-full">#{order.orderNumber}</span>
+      <span aria-hidden="true" className="max-sm:hidden">
+        ·
+      </span>
       <span>
         {items} {items === 1 ? 'item' : 'items'}
       </span>
@@ -32,7 +34,7 @@ export function OrderStatusLine({ order, now, className }: { order: Order; now?:
   return (
     <span className={cn('flex flex-wrap items-center gap-1', className)}>
       {parts.map((part) => (
-        <StatusChip key={part.key} tone={SUMMARY_TONES[part.key]}>
+        <StatusChip key={part.key} tone={SUMMARY_TONES[part.key]} className="h-auto min-h-5 py-0.5 leading-tight whitespace-normal">
           {part.text}
         </StatusChip>
       ))}

@@ -1,101 +1,115 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { ALL_DAY_LABELS, ALL_DAY_STATUSES, type AllDayLine } from '../rules'
+import { portions, tableList, type DishCount, type DishSummary } from '../rules'
 
-const STATUS_TEXT: Record<(typeof ALL_DAY_STATUSES)[number], string> = {
-  InProgress: 'text-status-active',
-  Pending: 'text-foreground',
-  Held: 'text-muted-foreground',
-}
-
-/** "(2 cooking, 4 on hold)": only the statuses present, coloured like the tickets' items. */
-function Split({ line }: { line: AllDayLine }) {
-  const parts = ALL_DAY_STATUSES.filter((status) => line.byStatus[status])
-  return (
-    <span className="text-sm text-muted-foreground tabular-nums">
-      (
-      {parts.map((status, index) => (
-        <span key={status}>
-          {index > 0 && ', '}
-          <span className={STATUS_TEXT[status]}>
-            {line.byStatus[status]} {ALL_DAY_LABELS[status]}
-          </span>
-        </span>
-      ))}
-      )
-    </span>
-  )
-}
-
-function Lines({ lines, className }: { lines: AllDayLine[]; className?: string }) {
-  return (
-    <ul className={cn('divide-y divide-border', className)}>
-      {lines.map((line) => (
-        <li key={line.name} className="flex items-baseline gap-3 px-3 py-2">
-          <span className="min-w-0 flex-1">
-            <span className="block text-base leading-snug font-semibold break-words">{line.name}</span>
-            <Split line={line} />
-          </span>
-          <span className="text-2xl leading-none font-bold tabular-nums">{line.total}</span>
-        </li>
-      ))}
-    </ul>
-  )
+interface AllDayPanelProps {
+  summary: DishSummary
+  /** Beside the tickets, or a bar above them. */
+  placement: 'side' | 'top'
+  open: boolean
+  onToggle: () => void
+  /** The dish whose tickets are highlighted. */
+  picked: string | null
+  onPick: (dish: string) => void
 }
 
 /**
- * The all-day count: how many of each dish the tickets on screen add up to, so a cook can
- * batch. A side panel on wide screens; on tablets, a bar at the top that opens into the list.
+ * What the tickets on screen add up to, so a cook can make a dish for several tables in one go: what is
+ * fired, and what the next courses will need. Beside the tickets on wide screens; collapsed, and on
+ * narrower ones, a bar above them.
  */
-export function AllDayPanel({ lines, placement }: { lines: AllDayLine[]; placement: 'side' | 'top' }) {
+export function AllDayPanel({ summary, placement, open, onToggle, picked, onPick }: AllDayPanelProps) {
   const headingId = useId()
-  const listId = useId()
-  const [open, setOpen] = useState(false)
-  const portions = lines.reduce((sum, line) => sum + line.total, 0)
+  const contentId = useId()
+  const side = placement === 'side'
+  const preview = summary.makeNow.slice(0, 3)
+  const counts = `${portions(summary.makeNow)} now · ${portions(summary.prepareNext)} next`
+  const section = { side, picked, onPick }
 
-  if (placement === 'side') {
-    return (
-      <aside aria-labelledby={headingId} className="sticky top-3 self-start overflow-hidden rounded-md border border-border-strong bg-card">
-        <h2 id={headingId} className="flex items-baseline justify-between border-b border-border px-3 py-2.5 text-lg font-semibold">
-          All day
-          <span className="text-sm font-normal text-muted-foreground tabular-nums">{portions} to make</span>
-        </h2>
-        {lines.length > 0 ? (
-          <Lines lines={lines} className="max-h-[calc(100dvh-8rem)] overflow-y-auto" />
-        ) : (
-          <p className="px-3 py-4 text-base text-muted-foreground">Nothing to make.</p>
-        )}
-      </aside>
-    )
-  }
-
-  const preview = lines.slice(0, 3)
   return (
-    <section aria-labelledby={headingId} className="overflow-hidden rounded-md border border-border-strong bg-card">
+    <section
+      aria-labelledby={headingId}
+      className={cn('overflow-hidden rounded-md border border-border-strong bg-card', side && 'sticky top-17 self-start')}
+    >
       <h2 id={headingId}>
         <button
           type="button"
           aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => setOpen((current) => !current)}
-          className="touch-target flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none transition-colors duration-150 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          aria-controls={contentId}
+          onClick={onToggle}
+          className="touch-target flex min-h-9 w-full items-center gap-2 px-2.5 py-1 text-left outline-none transition-colors duration-150 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
-          <span className="text-lg font-semibold">All day</span>
-          <span className="min-w-0 flex-1 truncate text-base text-muted-foreground tabular-nums" aria-hidden={open}>
-            {preview.length === 0
-              ? 'Nothing to make'
-              : preview.map((line) => `${line.name} ${line.total}`).join(' · ') +
-                (lines.length > preview.length ? ` · +${lines.length - preview.length} more` : '')}
+          <span className="text-base font-semibold whitespace-nowrap">All day</span>
+          <span className={cn('min-w-0 flex-1 truncate text-sm text-muted-foreground tabular-nums', side && 'text-right')}>
+            {open || preview.length === 0
+              ? counts
+              : preview.map((dish) => `${dish.name} ${dish.total}`).join(' · ') +
+                (summary.makeNow.length > preview.length ? ` · +${summary.makeNow.length - preview.length} more` : '')}
           </span>
-          <ChevronDown className={cn('size-5 shrink-0 transition-transform duration-150', open && 'rotate-180')} aria-hidden="true" />
+          <ChevronDown className={cn('size-4 shrink-0 transition-transform duration-150', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </h2>
-      <div id={listId} hidden={!open} className="border-t border-border">
-        {/* A grid on wider tablets: each line draws its own bottom rule instead of dividers. */}
-        <Lines lines={lines} className="grid divide-y-0 sm:grid-cols-2 lg:grid-cols-3 [&>li]:border-b [&>li]:border-border" />
+      <div id={contentId} hidden={!open} className={cn(side && 'max-h-[calc(100dvh-8rem)] overflow-y-auto')}>
+        <Dishes title="Make now" dishes={summary.makeNow} empty="Nothing to make" {...section} />
+        <Dishes title="Prepare next" dishes={summary.prepareNext} empty="Nothing on hold" next {...section} />
       </div>
+    </section>
+  )
+}
+
+interface DishesProps extends Pick<AllDayPanelProps, 'picked' | 'onPick'> {
+  title: string
+  dishes: DishCount[]
+  empty: string
+  side: boolean
+  /** Not to be made yet, so quieter. */
+  next?: boolean
+}
+
+function Dishes({ title, dishes, empty, side, next = false, picked, onPick }: DishesProps) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className={cn('border-t border-border-strong', next && 'bg-foreground/4')}>
+      <h3 id={headingId} className="flex justify-between gap-2 px-2.5 pt-1.5 pb-0.5 text-sm leading-5 font-semibold">
+        {title}
+        {dishes.length === 0 && <span className="font-normal text-muted-foreground">{empty}</span>}
+      </h3>
+      <ul
+        className={cn(
+          side
+            ? 'divide-y divide-border'
+            : // A grid: each dish draws its own bottom rule instead of dividers.
+              'grid sm:grid-cols-2 lg:grid-cols-4 [&>li]:border-b [&>li]:border-border',
+        )}
+      >
+        {dishes.map((dish) => {
+          const isPicked = dish.name === picked
+          return (
+            <li key={dish.name} className="grid">
+              <button
+                type="button"
+                aria-pressed={isPicked}
+                onClick={() => onPick(dish.name)}
+                className={cn(
+                  'touch-target flex items-center gap-2 px-2.5 py-1 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                  isPicked ? 'bg-foreground text-background' : 'hover:bg-foreground/8',
+                )}
+              >
+                <span className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words">
+                  <span className={cn(next && !isPicked && 'text-muted-foreground')}>{dish.name}</span>
+                  {dish.cooking > 0 && (
+                    <span className={cn('block text-xs font-medium tabular-nums', !isPicked && 'text-status-active')}>{dish.cooking} in progress</span>
+                  )}
+                  {isPicked && <span className="block text-xs font-medium tabular-nums">{tableList(dish)}</span>}
+                </span>
+                <span className="text-xl leading-none font-bold tabular-nums">{dish.total}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

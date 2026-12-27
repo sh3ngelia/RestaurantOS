@@ -223,7 +223,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
           {unpaid.length === 0 ? (
             <p className="text-sm text-muted-foreground">Every item has been paid for by item already.</p>
           ) : (
-            <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-md border border-border">
+            <ul className="divide-y divide-border rounded-md border border-border md:max-h-56 md:overflow-y-auto">
               {unpaid.map((item) => (
                 <li key={item.id}>
                   <label className="touch-target flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-accent">
@@ -234,7 +234,7 @@ function PaymentForm({ order, onDone }: { order: Order; onDone: () => void }) {
                       onChange={() => toggleItem(item.id)}
                     />
                     <span className="w-7 shrink-0 font-medium tabular-nums">{item.quantity}×</span>
-                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                    <span className="min-w-0 flex-1 truncate touch:whitespace-normal">{item.name}</span>
                     <span className="tabular-nums">{formatPrice(item.totalPrice)}</span>
                   </label>
                 </li>

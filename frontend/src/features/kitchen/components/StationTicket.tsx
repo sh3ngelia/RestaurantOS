@@ -1,15 +1,25 @@
+import { useState } from 'react'
 import { CheckCheck } from 'lucide-react'
 
 import type { KitchenTicket } from '@/api/kitchen'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { courseLabel } from '@/features/orders/rules'
 import type { KitchenAction } from '../hooks'
-import { groupByCourse, isDone, nextAction, splitHeld } from '../rules'
-import { HeldItems } from './HeldItems'
-import { KitchenItem } from './KitchenItem'
-import { TicketFrame } from './TicketFrame'
+import { isDone, isHeld } from '../rules'
+import { TicketFrame, type TicketMarks } from './TicketFrame'
+import { TicketRounds } from './TicketRounds'
 
-interface StationTicketProps {
+interface StationTicketProps extends TicketMarks {
   ticket: KitchenTicket
   now: Date
   inFlight: ReadonlySet<string>
@@ -18,27 +28,29 @@ interface StationTicketProps {
 
 /**
  * A ticket on a station screen: tap a line to start it, tap again when it's ready, or bump the lot.
- * Held items sit at the bottom without actions; bumping leaves them alone. Finished items stay, greyed
+ * Held items have no actions and bumping leaves them alone. Finished items stay, greyed
  * out, and a ready one can be taken back until the order is closed.
  */
-export function StationTicket({ ticket, now, inFlight, onAdvance }: StationTicketProps) {
-  const { active, held } = splitHeld(ticket)
-  const remaining = active.filter((i) => !isDone(i, 'station'))
-  const bumping = remaining.some((i) => inFlight.has(i.id))
+export function StationTicket({ ticket, now, inFlight, onAdvance, ...marks }: StationTicketProps) {
+  // What the cook saw when asked: an add-on that arrives meanwhile isn't bumped with it.
+  const [toConfirm, setToConfirm] = useState<string[] | null>(null)
+  const remaining = ticket.items.filter((i) => !isHeld(i) && !isDone(i, 'station')).flatMap((i) => i.itemIds)
+  const bumping = remaining.some((id) => inFlight.has(id))
 
   return (
     <TicketFrame
       ticket={ticket}
       screen="station"
       now={now}
+      {...marks}
       footer={
         remaining.length > 0 && (
           <Button
-            size="lg"
+            size="sm"
             variant="outline"
-            className="h-12 w-full text-base"
+            className="h-7 w-full text-sm"
             disabled={bumping}
-            onClick={() => onAdvance(remaining.map((i) => i.id), 'ready')}
+            onClick={() => (marks.pinned ? setToConfirm(remaining) : onAdvance(remaining, 'ready'))}
           >
             <CheckCheck aria-hidden="true" />
             Bump ticket
@@ -49,29 +61,25 @@ export function StationTicket({ ticket, now, inFlight, onAdvance }: StationTicke
         )
       }
     >
-      {groupByCourse(active).map(({ course, items }) => (
-        <section key={course} aria-label={courseLabel(course)} className="border-b border-border last:border-b-0">
-          <h3 className="px-4 pt-2.5 text-sm font-semibold text-muted-foreground">{courseLabel(course)}</h3>
-          <ul className="divide-y divide-border">
-            {items.map((item) => {
-              const action = nextAction(item)
-              return (
-                <li key={item.id}>
-                  <KitchenItem
-                    item={item}
-                    screen="station"
-                    actionLabel={action === 'start' ? 'Start' : action === 'ready' ? 'Ready' : undefined}
-                    onAction={action ? () => onAdvance([item.id], action) : undefined}
-                    onUndo={item.status === 'Ready' ? () => onAdvance([item.id], 'undo-ready') : undefined}
-                    busy={inFlight.has(item.id)}
-                  />
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      ))}
-      <HeldItems items={held} screen="station" />
+      <TicketRounds ticket={ticket} screen="station" now={now} pinned={marks.pinned} inFlight={inFlight} onAdvance={onAdvance} />
+
+      <AlertDialog open={toConfirm !== null} onOpenChange={(open) => !open && setToConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Bump {ticket.tableNumber !== null ? `table ${ticket.tableNumber}` : `order #${ticket.orderNumber}`}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This ticket is pinned. Everything fired on it is marked ready, and it stays pinned.
+              {ticket.nextCourse && ` ${courseLabel(ticket.nextCourse)} is still to come.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Not yet</AlertDialogCancel>
+            <AlertDialogAction variant="default" onClick={() => toConfirm && onAdvance(toConfirm, 'ready')}>Bump ticket</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TicketFrame>
   )
 }

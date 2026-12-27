@@ -9,7 +9,8 @@ import { parseUtc } from '@/lib/dates'
  * Held items were sent but wait for their course to be fired: they have no firedAt and can't be started.
  */
 export interface KitchenTicketItem {
-  id: string
+  /** Every order item on the line: identical ones share it, and an action applies to all of them. */
+  itemIds: string[]
   name: string
   quantity: number
   course: Course
@@ -19,26 +20,31 @@ export interface KitchenTicketItem {
   status: OrderItemStatus
   stationId: string
   stationName: string
+  /** Which send of the order it came with. */
+  roundNumber: number
+  /** When the waiter sent that round. UTC ISO, normalised with "Z". */
+  sentAt: string
+  /** From a later round than the ticket's first, and nobody has started it yet. */
+  isNew: boolean
   /** UTC ISO, normalised with "Z". Null while the item is Held. */
   firedAt: string | null
 }
 
 /**
- * One round of an order as the kitchen sees it, limited to the station or type asked for: never the
- * whole order.
+ * One order as the kitchen sees it, with everything sent so far, limited to the station or type asked
+ * for: never the whole order.
  */
 export interface KitchenTicket {
   orderId: string
   orderNumber: string
   tableNumber: number | null
-  /** 1 for the first send. Every later send is an add-on with its own ticket. */
-  roundNumber: number
-  /** When the waiter sent the round. UTC ISO, normalised with "Z". */
-  sentAt: string
-  /** An add-on nobody has started yet. */
-  isNew: boolean
-  /** When the oldest item still open on this screen was fired. UTC ISO, normalised with "Z"; null if nothing on it has been fired. */
+  waiterName: string | null
+  /** The course fired last, and the one fired next, for the whole order: the next may be held at another station only. */
+  currentCourse: Course | null
+  nextCourse: Course | null
+  /** When the oldest item still open on this screen was fired. UTC ISO, normalised with "Z"; null if nothing fired is left to do. */
   firedAt: string | null
+  /** By round, then course. */
   items: KitchenTicketItem[]
 }
 
@@ -62,14 +68,18 @@ const utc = (iso: string | null | undefined) => (iso ? parseUtc(iso).toISOString
 function normalise(ticket: KitchenTicket): KitchenTicket {
   return {
     ...ticket,
-    sentAt: utc(ticket.sentAt) ?? ticket.sentAt,
     firedAt: utc(ticket.firedAt),
-    items: (ticket.items ?? []).map((item) => ({ ...item, allergens: item.allergens ?? [], firedAt: utc(item.firedAt) })),
+    items: (ticket.items ?? []).map((item) => ({
+      ...item,
+      allergens: item.allergens ?? [],
+      sentAt: utc(item.sentAt) ?? item.sentAt,
+      firedAt: utc(item.firedAt),
+    })),
   }
 }
 
 export const kitchenApi = {
-  /** Oldest ticket first. */
+  /** The ticket waiting longest first. An add-on doesn't change a ticket's place while something else on it is open. */
   tickets: async (view: KitchenView, signal?: AbortSignal) => {
     const query =
       view.kind === 'station'

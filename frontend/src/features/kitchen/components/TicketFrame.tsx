@@ -1,20 +1,21 @@
 import type { ReactNode } from 'react'
+import { Pin } from 'lucide-react'
 
 import type { KitchenTicket } from '@/api/kitchen'
 import { StatusChip } from '@/components/StatusChip'
+import { Button } from '@/components/ui/button'
+import { courseLabel } from '@/features/orders/rules'
+import { formatElapsed, formatRestaurantTime } from '@/lib/dates'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
 import {
   TICKET_LATE_MINUTES,
-  TICKET_WARNING_MINUTES,
   TIME_STATE_TONES,
-  addOnLabel,
   finishedLabel,
-  formatTimer,
+  firstSentAt,
   isFinished,
   isHeldOnly,
-  isNewAddOn,
-  ticketKey,
+  newPortions,
   ticketTimeState,
   type ScreenKind,
   type TicketTimeState,
@@ -26,12 +27,18 @@ const FRAME_BORDER: Record<TicketTimeState, string> = {
   late: 'border-status-danger',
 }
 
-interface TicketFrameProps {
+/** What a ticket can be marked with on this device. */
+export interface TicketMarks {
+  pinned: boolean
+  onTogglePin: () => void
+  /** Has the dish picked in the All day panel. */
+  picked?: boolean
+}
+
+interface TicketFrameProps extends TicketMarks {
   ticket: KitchenTicket
   screen: ScreenKind
   now: Date
-  /** Shown under the timer, e.g. "Ready to go" on the pass. */
-  badge?: ReactNode
   /** Outlines the whole ticket in the accent (food ready to leave the pass). */
   highlight?: boolean
   footer?: ReactNode
@@ -39,22 +46,18 @@ interface TicketFrameProps {
 }
 
 /**
- * A ticket's card: big table number, small order number and a ticking timer that changes colour
- * as it ages. A ticket with only held items has nothing cooking, so it is muted and has no timer.
- * Later rounds carry their add-on label, highlighted until someone starts them. A finished ticket
- * is greyed out.
+ * A ticket's card. Two header lines: table, order number and the minutes waiting, which change colour as
+ * they add up; then who sent it, when, and the course the order is at. A ticket with only held items has
+ * nothing cooking, so it is muted and shows no time. A finished ticket is greyed out.
  */
-export function TicketFrame({ ticket, screen, now, badge, highlight = false, footer, children }: TicketFrameProps) {
+export function TicketFrame({ ticket, screen, now, pinned, onTogglePin, picked = false, highlight = false, footer, children }: TicketFrameProps) {
   const finished = isFinished(ticket, screen)
-  const onHold = !finished && (isHeldOnly(ticket, screen) || ticket.firedAt === null)
+  const onHold = !finished && isHeldOnly(ticket, screen)
   const idle = finished || onHold
-  const elapsed = ticket.firedAt ? now.getTime() - new Date(ticket.firedAt).getTime() : 0
-  const state: TicketTimeState = idle ? 'normal' : ticketTimeState(elapsed)
-  const tone = STATUS_TONE_CLASSES[TIME_STATE_TONES[state]]
-  const where = ticket.tableNumber !== null ? `Table ${ticket.tableNumber}` : 'Takeaway'
-  const headingId = `ticket-${ticketKey(ticket)}`
-  const addOn = addOnLabel(ticket)
-  const isNew = isNewAddOn(ticket, screen)
+  const state: TicketTimeState = idle || !ticket.firedAt ? 'normal' : ticketTimeState(now.getTime() - Date.parse(ticket.firedAt))
+  const headingId = `ticket-${ticket.orderId}`
+  const added = newPortions(ticket)
+  const where = ticket.tableNumber !== null ? `table ${ticket.tableNumber}` : `order #${ticket.orderNumber}`
 
   return (
     <article
@@ -64,58 +67,81 @@ export function TicketFrame({ ticket, screen, now, badge, highlight = false, foo
         idle ? 'border-border text-muted-foreground' : 'bg-card',
         onHold && 'border-dashed bg-card/50',
         finished && 'bg-muted/40',
-        highlight || isNew ? 'border-status-attention' : !idle && FRAME_BORDER[state],
+        highlight ? 'border-status-attention' : !idle && FRAME_BORDER[state],
+        pinned && 'bg-pinned',
+        picked && 'ring-4 ring-foreground',
       )}
     >
       <header
         className={cn(
-          'flex items-start justify-between gap-3 border-b border-border px-4 py-3',
-          (state === 'warning' || isNew) && 'bg-status-attention/10',
+          'border-b border-border py-0.5 pr-1 pl-2',
+          state === 'warning' && 'bg-status-attention/10',
           state === 'late' && 'bg-status-danger/10',
         )}
       >
-        <div className="min-w-0">
-          <h2 id={headingId} className="text-4xl leading-none font-bold tabular-nums">
+        <div className="flex items-center gap-x-2">
+          <h2 id={headingId} className="text-2xl leading-7 font-bold whitespace-nowrap tabular-nums">
             {ticket.tableNumber !== null ? (
               <>
-                <span className="sr-only">Table </span>
+                <span className="text-sm font-medium text-muted-foreground">Table </span>
                 {ticket.tableNumber}
               </>
             ) : (
-              <span className="text-2xl">Takeaway</span>
+              'Takeaway'
             )}
           </h2>
-          <p className="mt-1.5 text-sm text-muted-foreground tabular-nums">
-            #{ticket.orderNumber}
-            <span className="sr-only">, {where}</span>
+          {/* "261227-003" is the day, then the count of that day. */}
+          <p className="text-xs text-muted-foreground tabular-nums" title={`#${ticket.orderNumber}`}>
+            #{ticket.orderNumber.slice(ticket.orderNumber.lastIndexOf('-') + 1)}
           </p>
-          {addOn && (
-            <StatusChip tone={isNew ? 'attention' : 'neutral'} className="mt-2 h-7 px-2 text-base tabular-nums">
-              {addOn}
-            </StatusChip>
-          )}
+          {added > 0 && <StatusChip tone="attention">+{added} new</StatusChip>}
+          <p
+            className={cn(
+              'ml-auto font-semibold whitespace-nowrap tabular-nums',
+              idle ? 'text-sm' : cn('text-lg', STATUS_TONE_CLASSES[TIME_STATE_TONES[state]].text),
+            )}
+          >
+            {finished ? (
+              finishedLabel(ticket, screen)
+            ) : idle || !ticket.firedAt ? (
+              'On hold'
+            ) : (
+              <>
+                <span className="sr-only">{state === 'late' ? `Late, over ${TICKET_LATE_MINUTES} minutes. ` : ''}Waiting for </span>
+                <time dateTime={ticket.firedAt}>{formatElapsed(ticket.firedAt, now)}</time>
+              </>
+            )}
+          </p>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-pressed={pinned}
+            aria-label={`Pin ${where}`}
+            title={pinned ? 'Unpin' : 'Pin'}
+            onClick={onTogglePin}
+            className={cn('size-7', pinned ? 'bg-foreground text-background hover:bg-foreground/85 hover:text-background' : 'text-muted-foreground')}
+          >
+            <Pin className={cn(pinned && 'fill-current')} aria-hidden="true" />
+          </Button>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          {idle || !ticket.firedAt ? (
-            <p className="text-xl leading-none font-semibold">{finished ? finishedLabel(ticket, screen) : 'On hold'}</p>
-          ) : (
-            <p className={cn('text-3xl leading-none font-semibold tabular-nums', state !== 'normal' && tone.text)}>
-              <span className="sr-only">Open for </span>
-              <time dateTime={ticket.firedAt}>{formatTimer(elapsed)}</time>
-            </p>
+        <p className="flex text-sm leading-4.5 whitespace-nowrap text-muted-foreground tabular-nums">
+          {ticket.waiterName && (
+            <span className="min-w-0 truncate" title={ticket.waiterName}>
+              {ticket.waiterName}
+            </span>
           )}
-          {state !== 'normal' && (
-            <p className={cn('text-sm font-semibold', tone.text)}>
-              {state === 'late' ? `Late, over ${TICKET_LATE_MINUTES} min` : `Over ${TICKET_WARNING_MINUTES} min`}
-            </p>
-          )}
-          {badge}
-        </div>
+          <span className="shrink-0 whitespace-pre">
+            {ticket.waiterName && ' · '}
+            <span className="sr-only">first sent at </span>
+            {formatRestaurantTime(new Date(firstSentAt(ticket)))}
+            {ticket.currentCourse && ` · ${courseLabel(ticket.currentCourse)}`}
+          </span>
+        </p>
       </header>
 
       <div className="flex-1">{children}</div>
 
-      {footer && <footer className="border-t border-border p-3">{footer}</footer>}
+      {footer && <footer className="border-t border-border p-1">{footer}</footer>}
     </article>
   )
 }

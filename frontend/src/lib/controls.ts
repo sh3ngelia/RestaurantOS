@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 /** A filter chip (a Link or a toggle button). Neutral: the active one is inverted, never the accent. */
 export function filterChipClass(active: boolean, className?: string) {
   return cn(
-    'touch-target flex h-8 shrink-0 items-center gap-2 rounded-sm border px-3 text-sm whitespace-nowrap outline-none',
+    'touch-target flex h-8 shrink-0 items-center justify-center gap-2 rounded-sm border px-3 text-sm whitespace-nowrap outline-none touch:min-w-11',
     'transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
     active
       ? 'border-foreground bg-foreground font-medium text-background'

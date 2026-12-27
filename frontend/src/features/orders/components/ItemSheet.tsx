@@ -1,10 +1,10 @@
 import { useId, type FormEvent } from 'react'
 import { RadioGroup } from 'radix-ui'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import type { MenuItem } from '@/api/menu'
-import { COURSES, type Course, type Order } from '@/api/orders'
+import { COURSES, type Course, type Order, type OrderItem } from '@/api/orders'
 import { AllergenBadges } from '@/components/AllergenBadges'
 import { FormAlert, FormField } from '@/components/FormField'
 import { QuantityStepper } from '@/components/QuantityStepper'
@@ -19,11 +19,9 @@ import { segmentClass, segmentGroupClass } from '@/lib/controls'
 import { formatPrice } from '@/lib/format'
 import { fieldDescribedBy, focusById } from '@/lib/forms'
 import { cn } from '@/lib/utils'
-import { useAddItem } from '../hooks'
-import { courseLabel } from '../rules'
+import { useAddItem, useUpdateItem } from '../hooks'
+import { ITEM_LIMITS as LIMITS, courseLabel } from '../rules'
 
-/** Mirrors AddOrderItemRequestValidator. */
-const LIMITS = { quantityMax: 50, notes: 500 } as const
 const FIELDS = ['quantity', 'course', 'seatNumber', 'notes'] as const
 type Field = (typeof FIELDS)[number]
 type Values = Record<Field, string>
@@ -40,36 +38,55 @@ function validate(values: Values): Partial<Record<Field, string>> {
   return errors
 }
 
-interface AddItemSheetProps {
+/** A dish to add, or an unsent line to change. */
+export type SheetTarget = { dish: MenuItem; line?: undefined } | { line: OrderItem; dish?: undefined }
+
+interface ItemSheetProps {
   order: Order
-  item: MenuItem | null
+  target: SheetTarget | null
   /** Changes on every pick, so a fresh form mounts even if the sheet is still animating closed. */
   pickId: number
   open: boolean
   onOpenChange: (open: boolean) => void
+  onRemove: (line: OrderItem) => void
 }
 
-export function AddItemSheet({ order, item, pickId, open, onOpenChange }: AddItemSheetProps) {
+/** Quantity, course, seat and notes: for a dish on its way to the order, or a line that has not been sent. */
+export function ItemSheet({ order, target, pickId, open, onOpenChange, onRemove }: ItemSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" closeLabel="Close" className="w-full sm:w-[min(28rem,100vw)]">
-        {item && <AddItemForm key={pickId} order={order} item={item} onDone={() => onOpenChange(false)} />}
+        {target && <ItemForm key={pickId} order={order} target={target} onDone={() => onOpenChange(false)} onRemove={onRemove} />}
       </SheetContent>
     </Sheet>
   )
 }
 
-function AddItemForm({ order, item, onDone }: { order: Order; item: MenuItem; onDone: () => void }) {
+interface ItemFormProps {
+  order: Order
+  target: SheetTarget
+  onDone: () => void
+  onRemove: (line: OrderItem) => void
+}
+
+function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
+  const { line } = target
+  const item = line ?? target.dish
+  const price = line ? line.unitPrice : target.dish.price
   const baseId = useId()
   const id = (field: Field) => `${baseId}-${field}`
   const formErrorId = `${baseId}-form-error`
   const add = useAddItem()
+  const update = useUpdateItem()
+  const saving = add.isPending || update.isPending
   const StationIcon = STATION_ICONS[item.stationType]
   // The server fires by the station's flag, not by kitchen vs. bar. Unknown until stations load: no hint.
   const firesImmediately = useStations().data?.find((s) => s.id === item.stationId)?.firesImmediately ?? false
 
   const form = useFormState<Field, Values>({
-    initialValues: { quantity: '1', course: item.defaultCourse, seatNumber: '', notes: '' },
+    initialValues: line
+      ? { quantity: String(line.quantity), course: line.course, seatNumber: String(line.seatNumber ?? ''), notes: line.notes ?? '' }
+      : { quantity: '1', course: target.dish.defaultCourse, seatNumber: '', notes: '' },
     fields: FIELDS,
     validate,
   })
@@ -78,44 +95,47 @@ function AddItemForm({ order, item, onDone }: { order: Order; item: MenuItem; on
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (add.isPending) return
+    if (saving) return
     const invalid = form.beginSubmit()
     if (invalid) {
       focusById(id(invalid))
       return
     }
 
+    const input = {
+      quantity,
+      course: values.course as Course,
+      seatNumber: values.seatNumber.trim() ? Number(values.seatNumber) : null,
+      notes: values.notes.trim() || null,
+    }
+    const onError = (error: unknown) => {
+      // A 400 detail such as "Khinkali is not available right now." lands in the form alert.
+      const field = form.applyServerError(error)
+      focusById(field ? id(field) : formErrorId)
+    }
+
+    if (line) {
+      update.mutate({ orderId: order.id, itemId: line.id, input }, { onSuccess: onDone, onError })
+      return
+    }
     add.mutate(
-      {
-        orderId: order.id,
-        input: {
-          menuItemId: item.id,
-          quantity,
-          course: values.course as Course,
-          seatNumber: values.seatNumber.trim() ? Number(values.seatNumber) : null,
-          notes: values.notes.trim() || null,
-        },
-      },
+      { orderId: order.id, input: { menuItemId: item.id, ...input } },
       {
         onSuccess: () => {
           toast.success(`${quantity} × ${item.name} added`)
           onDone()
         },
-        onError: (error) => {
-          // A 400 detail such as "Khinkali is not available right now." lands in the form alert.
-          const field = form.applyServerError(error)
-          focusById(field ? id(field) : formErrorId)
-        },
+        onError,
       },
     )
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col" aria-busy={add.isPending}>
+    <form noValidate onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col" aria-busy={saving}>
       <SheetHeader>
         <SheetTitle>{item.name}</SheetTitle>
         <SheetDescription className="flex items-center gap-2">
-          <span className="tabular-nums">{formatPrice(item.price)}</span>
+          <span className="tabular-nums">{formatPrice(price)}</span>
           <span aria-hidden="true">·</span>
           <StationIcon className="size-3.5" aria-hidden="true" />
           {item.stationName}
@@ -197,12 +217,28 @@ function AddItemForm({ order, item, onDone }: { order: Order; item: MenuItem; on
       </div>
 
       <SheetFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={add.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" size="lg" disabled={add.isPending} aria-busy={add.isPending}>
-          {add.isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-          Add {quantity} · <span className="tabular-nums">{formatPrice(item.price * quantity)}</span>
+        {line ? (
+          <Button
+            type="button"
+            size="lg"
+            variant="outline"
+            disabled={saving}
+            onClick={() => {
+              onRemove(line)
+              onDone()
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            Remove
+          </Button>
+        ) : (
+          <Button type="button" variant="outline" onClick={onDone} disabled={saving}>
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" size="lg" disabled={saving} aria-busy={saving}>
+          {saving && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+          {line ? 'Save' : `Add ${quantity}`} · <span className="tabular-nums">{formatPrice(price * quantity)}</span>
         </Button>
       </SheetFooter>
     </form>

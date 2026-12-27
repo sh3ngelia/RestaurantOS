@@ -135,6 +135,9 @@ export interface AddItemInput {
   seatNumber: number | null
 }
 
+/** Everything that can still change on an unsent item. */
+export type UpdateItemInput = Omit<AddItemInput, 'menuItemId'>
+
 /** Item-level actions exposed as POST /api/orders/{id}/items/{itemId}/{action}. */
 export type ItemAction = 'serve' | 'undo-serve' | 'cancel' | 'start' | 'ready' | 'undo-ready'
 
@@ -171,11 +174,15 @@ export const ordersApi = {
   addItem: (id: string, input: AddItemInput) => post(`${BASE}/${id}/items`, input),
   updateQuantity: async (id: string, itemId: string, quantity: number) =>
     normalise(await apiRequest<Order>(`${BASE}/${id}/items/${itemId}`, { method: 'PATCH', body: { quantity } })),
+  updateItem: async (id: string, itemId: string, input: UpdateItemInput) =>
+    normalise(await apiRequest<Order>(`${BASE}/${id}/items/${itemId}`, { method: 'PUT', body: input })),
   removeItem: async (id: string, itemId: string) =>
     normalise(await apiRequest<Order>(`${BASE}/${id}/items/${itemId}`, { method: 'DELETE' })),
   send: (id: string) => post(`${BASE}/${id}/send`),
   fireNext: (id: string) => post(`${BASE}/${id}/fire-next`),
   itemAction: (id: string, itemId: string, action: ItemAction) => post(`${BASE}/${id}/items/${itemId}/${action}`),
+  /** Marks the fired ones among these items ready and leaves the rest, such as items on hold, as they are. */
+  markReady: (id: string, itemIds: string[]) => post(`${BASE}/${id}/items/ready`, { itemIds }),
   close: (id: string) => post(`${BASE}/${id}/close`),
   cancel: (id: string) => post(`${BASE}/${id}/cancel`),
   /** Manager only: cancels everything not yet served, with a reason. */

@@ -46,7 +46,7 @@ export function DayNav({ dayKey, onChange, className }: DayNavProps) {
         value={dayKey}
         onChange={(e) => isDayKey(e.target.value) && onChange(e.target.value)}
         className={cn(
-          'touch-target h-10 rounded-md border border-border bg-card px-3 text-sm text-foreground tabular-nums outline-none [color-scheme:inherit]',
+          'touch-target h-10 rounded-md border border-border bg-card px-3 text-sm text-foreground tabular-nums outline-none touch:text-base [color-scheme:inherit]',
           'transition-[border-color,box-shadow] duration-150 hover:border-border-strong',
           'focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring',
         )}

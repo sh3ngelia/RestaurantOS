@@ -168,7 +168,7 @@ export function LoginForm() {
             aria-pressed={showPassword}
             title={showPassword ? 'Hide password' : 'Show password'}
             aria-controls={ids.password}
-            className="absolute inset-y-1 right-1 grid w-8 place-items-center rounded-sm text-muted-foreground transition-colors duration-150 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute inset-y-1 right-1 grid w-8 place-items-center rounded-sm text-muted-foreground transition-colors duration-150 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring touch:inset-y-0 touch:right-0 touch:w-11"
           >
             {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
           </button>

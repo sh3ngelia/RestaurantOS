@@ -38,7 +38,7 @@ export function DateTimeFields({
   const noSlots = isDayKey(date) && slots.length === 0
 
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-[3fr_2fr] gap-4 sm:grid-cols-2">
       <FormField id={dateId} label="Date" error={dateError}>
         <Input
           id={dateId}

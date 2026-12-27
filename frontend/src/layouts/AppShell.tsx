@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Outlet } from 'react-router'
+import { Outlet, ScrollRestoration } from 'react-router'
 
 import { isTypingTarget } from '@/lib/dom'
 import { cn } from '@/lib/utils'
@@ -49,6 +49,7 @@ export function AppShell() {
 
   return (
     <ShellContext.Provider value={shell}>
+      <ScrollRestoration />
       <div className="flex min-h-dvh">
         <a
           href="#main-content"
@@ -67,7 +68,12 @@ export function AppShell() {
         <div className="flex min-w-0 flex-1 flex-col">
           {!chromeHidden && <Topbar onOpenNav={() => setMobileNavOpen(true)} navOpen={mobileNavOpen} />}
           <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
-            <div className={cn('mx-auto w-full', chromeHidden ? 'p-3' : 'max-w-screen-2xl px-4 py-5 sm:px-6 lg:py-6')}>
+            <div
+              className={cn(
+                'mx-auto w-full pb-[max(1.25rem,env(safe-area-inset-bottom))]',
+                chromeHidden ? 'p-3' : 'max-w-screen-2xl px-4 pt-5 sm:px-6 lg:pt-6 lg:pb-6',
+              )}
+            >
               <Outlet />
             </div>
           </main>

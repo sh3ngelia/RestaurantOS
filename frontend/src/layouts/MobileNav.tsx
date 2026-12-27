@@ -27,7 +27,7 @@ export function MobileNav({ open, onOpenChange }: MobileNavProps) {
           <SidebarNav instanceId="drawer" onNavigate={() => onOpenChange(false)} />
         </div>
 
-        <div className="flex items-center gap-3 border-t border-border p-3">
+        <div className="flex items-center gap-3 border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <UserAvatar name={session.fullName} />
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{session.fullName}</p>

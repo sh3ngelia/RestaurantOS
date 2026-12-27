@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 
 import { ApiError } from '@/api/errors'
@@ -6,6 +6,8 @@ import { kitchenApi, kitchenKeys, type KitchenTicket, type KitchenView } from '@
 import type { StationType } from '@/api/stations'
 import { orderKeys, ordersApi, type OrderItemStatus } from '@/api/orders'
 import { useStations } from '@/features/stations/hooks'
+import { parsePins, prunePins, readPins, subscribeToPins, togglePin, updatePins } from './pins'
+import type { PinnedOrders } from './rules'
 
 /** Tickets refresh on the hub's OrderChanged event; this slow refetch only covers a dropped connection. */
 const FALLBACK_REFETCH_MS = 60_000
@@ -58,7 +60,7 @@ const STATUS_AFTER: Record<KitchenAction, OrderItemStatus> = {
   'undo-ready': 'InProgress',
 }
 
-/** Start, ready or un-ready one item, or every remaining item when bumping a ticket. */
+/** Start, ready or un-ready one line, or every remaining item when bumping a ticket. */
 export interface AdvanceItems {
   orderId: string
   itemIds: string[]
@@ -71,10 +73,11 @@ const ADVANCE_KEY = ['kitchen', 'advance'] as const
 function patchTickets(tickets: KitchenTicket[] | undefined, { orderId, itemIds, action }: AdvanceItems) {
   const ids = new Set(itemIds)
   return tickets?.map((ticket) => {
-    // The order's other rounds are separate tickets and don't change.
-    if (ticket.orderId !== orderId || !ticket.items.some((item) => ids.has(item.id))) return ticket
-    const items = ticket.items.map((item) => (ids.has(item.id) ? { ...item, status: STATUS_AFTER[action] } : item))
-    return { ...ticket, isNew: false, items }
+    if (ticket.orderId !== orderId) return ticket
+    const items = ticket.items.map((item) =>
+      item.itemIds.some((id) => ids.has(id)) ? { ...item, status: STATUS_AFTER[action], isNew: false } : item,
+    )
+    return { ...ticket, items }
   })
 }
 
@@ -88,14 +91,18 @@ function patchAllTicketCaches(queryClient: QueryClient, change: AdvanceItems) {
 
 /**
  * Optimistic: every cached ticket list (station and pass) changes at once and is rolled
- * back if the API refuses. Bumping sends one request per item; if any fails, the whole
- * change rolls back and the refetch shows what actually went through.
+ * back if the API refuses. Several items become ready in one request; starting or undoing a
+ * line of identical items sends one each, and if any fails the refetch shows what went through.
  */
 export function useAdvanceItems() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ADVANCE_KEY,
     mutationFn: async ({ orderId, itemIds, action }: AdvanceItems) => {
+      if (action === 'ready' && itemIds.length > 1) {
+        await ordersApi.markReady(orderId, itemIds)
+        return
+      }
       const results = await Promise.allSettled(itemIds.map((itemId) => ordersApi.itemAction(orderId, itemId, action)))
       const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
       if (failure) throw failure.reason
@@ -125,6 +132,24 @@ export function useItemsInFlight(): ReadonlySet<string> {
     select: (mutation) => (mutation.state.variables as AdvanceItems | undefined)?.itemIds ?? [],
   })
   return useMemo(() => new Set(pending.flat()), [pending])
+}
+
+// ── Pinning tickets ──────────────────────────────────────────────────────────
+
+/**
+ * The orders pinned on this device, on whichever screen, and a way to pin or unpin one. `screen` names the
+ * view whose tickets these are; each time they load, pins of orders that have ended are cleaned up.
+ */
+export function usePins(screen: string, tickets: KitchenTicket[] | undefined, loadedAt: number) {
+  const stored = useSyncExternalStore(subscribeToPins, readPins)
+  const pinned: PinnedOrders = useMemo(() => new Set(Object.keys(parsePins(stored))), [stored])
+
+  useEffect(() => {
+    if (tickets) updatePins((pins) => prunePins(pins, screen, tickets.map((t) => t.orderId), loadedAt))
+  }, [screen, tickets, loadedAt])
+
+  const toggle = (orderId: string) => updatePins((pins) => togglePin(pins, orderId, { screen, pinnedAt: Date.now() }))
+  return { pinned, toggle }
 }
 
 // ── Firing the next course ───────────────────────────────────────────────────

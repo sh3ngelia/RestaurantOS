@@ -1,11 +1,20 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { ApiError, getErrorMessage } from '@/api/errors'
-import { orderKeys, ordersApi, type AddItemInput, type ItemAction, type Order, type PaymentInput } from '@/api/orders'
+import type { MenuItem } from '@/api/menu'
+import {
+  orderKeys,
+  ordersApi,
+  type AddItemInput,
+  type ItemAction,
+  type Order,
+  type PaymentInput,
+  type UpdateItemInput,
+} from '@/api/orders'
 import { reportKeys } from '@/api/reports'
 import { tableKeys } from '@/api/tables'
-import { orderTotal } from './rules'
+import { orderTotal, plainDraft } from './rules'
 
 /**
  * Orders refresh when the hub sends OrderChanged (see src/realtime). This slow refetch is
@@ -84,6 +93,52 @@ export function useAddItem() {
   return useMutation({
     mutationFn: ({ orderId, input }: { orderId: string; input: AddItemInput }) => ordersApi.addItem(orderId, input),
     onSuccess: (order) => storeOrder(queryClient, order),
+  })
+}
+
+export function useUpdateItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ orderId, itemId, input }: { orderId: string; itemId: string; input: UpdateItemInput }) =>
+      ordersApi.updateItem(orderId, itemId, input),
+    onSuccess: (order) => storeOrder(queryClient, order),
+  })
+}
+
+const quickAddKey = (orderId: string) => ['orders', 'quick-add', orderId] as const
+
+/**
+ * One tap adds one, as the menu has it. Taps run one after the other, so the second tap on a dish finds
+ * the line the first one added and raises its quantity instead of adding another line.
+ */
+export function useQuickAdd(orderId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: quickAddKey(orderId),
+    scope: { id: quickAddKey(orderId).join('-') },
+    mutationFn: (dish: MenuItem) => {
+      const order = queryClient.getQueryData<Order>(orderKeys.detail(orderId))
+      const line = order && plainDraft(order, dish)
+      return line
+        ? ordersApi.updateQuantity(orderId, line.id, line.quantity + 1)
+        : ordersApi.addItem(orderId, {
+            menuItemId: dish.id,
+            quantity: 1,
+            course: dish.defaultCourse,
+            seatNumber: null,
+            notes: null,
+          })
+    },
+    onSuccess: (order) => storeOrder(queryClient, order),
+    onError: (error, dish) => notifyOrderError(error, `Couldn't add ${dish.name}`),
+  })
+}
+
+/** Dishes tapped but not confirmed by the server yet, so the count on the menu answers every tap at once. */
+export function usePendingQuickAdds(orderId: string): readonly string[] {
+  return useMutationState({
+    filters: { mutationKey: quickAddKey(orderId), status: 'pending' },
+    select: (mutation) => (mutation.state.variables as MenuItem).id,
   })
 }
 

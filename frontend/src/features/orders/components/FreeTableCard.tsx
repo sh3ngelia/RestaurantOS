@@ -39,8 +39,8 @@ export function FreeTableCard({ table }: { table: DiningTable }) {
 
   return (
     <div className="flex h-full min-h-36 flex-col rounded-md border border-border bg-card/60 p-3">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-base leading-tight font-semibold tabular-nums">Table {table.tableNumber}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <p className="text-base leading-tight font-semibold whitespace-nowrap tabular-nums">Table {table.tableNumber}</p>
         <StatusBadge status={table.status} />
       </div>
       <p className="mt-1 text-[13px] text-muted-foreground">{seats}</p>
@@ -54,7 +54,7 @@ export function FreeTableCard({ table }: { table: DiningTable }) {
       {next && (
         <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-status-waiting">
           <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate tabular-nums">
+          <span className="min-w-0 truncate tabular-nums touch:whitespace-normal">
             {booked ? '' : 'Next: '}
             {next.guestName} · {next.guestCount} · {formatTime(new Date(next.reservationTime))}
           </span>
@@ -74,8 +74,10 @@ export function FreeTableCard({ table }: { table: DiningTable }) {
           disabled={start.isPending}
           aria-busy={start.isPending}
         >
-          {start.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
-          Seat and start order
+          {start.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <UserPlus className="max-lg:hidden" aria-hidden="true" />}
+          <span>
+            Seat and start<span className="max-lg:sr-only"> order</span>
+          </span>
         </Button>
       </div>
 

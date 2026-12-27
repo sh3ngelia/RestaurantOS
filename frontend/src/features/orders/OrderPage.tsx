@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Ban, CircleAlert, CircleCheck, CreditCard, Lock, ReceiptText, RefreshCw, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ApiError, getErrorMessage } from '@/api/errors'
-import type { MenuItem } from '@/api/menu'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
@@ -13,26 +12,41 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { usePhone } from '@/hooks/useMediaQuery'
 import { useNow } from '@/hooks/useNow'
 import { formatElapsed, formatTime } from '@/lib/dates'
 import { segmentClass, segmentGroupClass } from '@/lib/controls'
 import { formatPrice } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useRealtime } from '@/realtime/useRealtime'
-import { AddItemSheet } from './components/AddItemSheet'
+import { ItemSheet, type SheetTarget } from './components/ItemSheet'
 import { MenuBrowser } from './components/MenuBrowser'
 import { PaymentDialog } from './components/PaymentDialog'
+import { PhoneOrderBar, PhoneOrderHeader } from './components/PhoneOrder'
 import { Ticket } from './components/Ticket'
 import { UnsentItemsDialog } from './components/UnsentItemsDialog'
 import { VoidOrderDialog } from './components/VoidOrderDialog'
-import { notifyOrderError, useOrder, useOrderAction } from './hooks'
+import { notifyOrderError, useOrder, useOrderAction, usePendingQuickAdds, useQuickAdd } from './hooks'
 import { useOrderPermissions } from './permissions'
-import { canCancelOrder, canPay, canVoidOrder, closeBlocker, draftItems, isOpen, summarizeOrder } from './rules'
+import {
+  canCancelOrder,
+  canPay,
+  canVoidOrder,
+  closeBlocker,
+  draftItems,
+  isEditable,
+  isOpen,
+  summarizeOrder,
+  unsentItems,
+} from './rules'
 import { useUnsentItemsGuard } from './useUnsentItemsGuard'
 
 type Pane = 'menu' | 'ticket'
 
-/** The waiter's order screen: menu on the left, the live ticket on the right. */
+/**
+ * The waiter's order screen: menu on the left, the live ticket on the right. On a phone they are two
+ * tabs, a tap on a dish adds it, and the next step sits in a bar at the bottom.
+ */
 export function OrderPage() {
   const { orderId } = useParams()
   const navigate = useNavigate()
@@ -47,21 +61,31 @@ export function OrderPage() {
   }, [orderId, acknowledgeReady])
   useDocumentTitle(order?.tableNumber ? `Table ${order.tableNumber}` : 'Order')
 
+  const phone = usePhone()
   const orderAction = useOrderAction()
-  const [picked, setPicked] = useState<{ open: boolean; item: MenuItem | null; pickId: number }>({
+  const [sheet, setSheet] = useState<{ open: boolean; target: SheetTarget | null; pickId: number }>({
     open: false,
-    item: null,
+    target: null,
     pickId: 0,
   })
+  const quickAdd = useQuickAdd(orderId ?? '')
+  const pendingAdds = usePendingQuickAdds(orderId ?? '')
+  const unsentByDish = useMemo(() => {
+    const counts = new Map<string, number>()
+    const add = (dishId: string, quantity: number) => counts.set(dishId, (counts.get(dishId) ?? 0) + quantity)
+    if (order) draftItems(order).forEach((line) => add(line.menuItemId, line.quantity))
+    pendingAdds.forEach((dishId) => add(dishId, 1))
+    return counts
+  }, [order, pendingAdds])
   const [cancelOpen, setCancelOpen] = useState(false)
   const [voidOpen, setVoidOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
   const [pane, setPane] = useState<Pane>('menu')
 
   // Leaving with unsent items asks first (see UnsentItemsDialog).
-  const unsentCount = order && isOpen(order) ? draftItems(order).length : 0
+  const unsentCount = order && isOpen(order) ? unsentItems(order) : 0
   const unsentGuard = useUnsentItemsGuard(unsentCount)
-  const [sendingBeforeLeave, setSendingBeforeLeave] = useState(false)
+  const [sending, setSending] = useState(false)
 
   if (query.isPending) {
     return (
@@ -104,8 +128,21 @@ export function OrderPage() {
 
   const open = isOpen(order)
   const blocker = closeBlocker(order)
-  const drafts = draftItems(order).length
   const { ready } = summarizeOrder(order)
+
+  function openSheet(target: SheetTarget) {
+    setSheet((s) => ({ open: true, target, pickId: s.pickId + 1 }))
+  }
+
+  function editLastAdded(dishId: string) {
+    const line = order?.items.findLast((i) => i.menuItemId === dishId && isEditable(i))
+    if (line) openSheet({ line })
+  }
+
+  function showPane(next: Pane) {
+    setPane(next)
+    window.scrollTo({ top: 0 })
+  }
 
   function closeOrder() {
     if (!order || blocker) return
@@ -152,98 +189,111 @@ export function OrderPage() {
     }
   }
 
-  async function sendThenLeave() {
+  async function send(onSent?: () => void) {
     if (!order) return
     const count = unsentCount
-    setSendingBeforeLeave(true)
+    setSending(true)
     try {
       await orderAction.mutateAsync({ order, action: { type: 'send' } })
       toast.success(`${count} ${count === 1 ? 'item' : 'items'} sent`)
-      unsentGuard.proceed()
+      onSent?.()
     } catch (error) {
-      // Stay put with the dialog open, so the waiter can retry or choose another way out.
+      // When leaving, the dialog stays open, so the waiter can retry or choose another way out.
       notifyOrderError(error, "Couldn't send the round")
     } finally {
-      setSendingBeforeLeave(false)
+      setSending(false)
     }
   }
 
   return (
-    <div className="space-y-4">
-      <Button asChild variant="ghost" size="sm" className="-ml-3 text-muted-foreground">
-        <Link to="/m/orders">
-          <ArrowLeft aria-hidden="true" />
-          All orders
-        </Link>
-      </Button>
+    <div className={cn('max-md:space-y-3 md:space-y-4', phone && open && 'pb-16')}>
+      {phone ? (
+        <PhoneOrderHeader
+          order={order}
+          now={now}
+          permissions={permissions}
+          onPay={() => setPayOpen(true)}
+          onCancel={() => setCancelOpen(true)}
+          onVoid={() => setVoidOpen(true)}
+        />
+      ) : (
+        <>
+          <Button asChild variant="ghost" size="sm" className="-ml-3 text-muted-foreground">
+            <Link to="/m/orders">
+              <ArrowLeft aria-hidden="true" />
+              All orders
+            </Link>
+          </Button>
 
-      <PageHeader
-        title={order.tableNumber !== null ? `Table ${order.tableNumber}` : 'Order'}
-        description={
-          <>
-            Order #{order.orderNumber} · opened {formatTime(new Date(order.createdAt))}
-            {open && ` · ${formatElapsed(order.createdAt, now)}`}
-          </>
-        }
-        actions={
-          <>
-            {order.items.length > 0 && (
-              <Button asChild variant="outline">
-                <Link to={`/m/orders/${order.id}/receipt`}>
-                  <ReceiptText aria-hidden="true" />
-                  Receipt
-                </Link>
-              </Button>
-            )}
-            {open && (
+          <PageHeader
+            title={order.tableNumber !== null ? `Table ${order.tableNumber}` : 'Order'}
+            description={
               <>
-                {canCancelOrder(order) && (
-                  <Button variant="outline" onClick={() => setCancelOpen(true)}>
-                    <X aria-hidden="true" />
-                    Cancel order
+                Order #{order.orderNumber} · opened {formatTime(new Date(order.createdAt))}
+                {open && ` · ${formatElapsed(order.createdAt, now)}`}
+              </>
+            }
+            actions={
+              <>
+                {order.items.length > 0 && (
+                  <Button asChild variant="outline">
+                    <Link to={`/m/orders/${order.id}/receipt`}>
+                      <ReceiptText aria-hidden="true" />
+                      Receipt
+                    </Link>
                   </Button>
                 )}
-                {permissions.canVoid && canVoidOrder(order) && (
-                  <Button variant="outline" onClick={() => setVoidOpen(true)}>
-                    <Ban aria-hidden="true" />
-                    Void order
-                  </Button>
-                )}
-                {blocker ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      {/* A disabled button can't show a tooltip, so the wrapper takes focus and hover. */}
-                      <span tabIndex={0} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        <Button disabled aria-describedby="close-blocker" className="pointer-events-none">
-                          <Lock aria-hidden="true" />
-                          Close order
-                        </Button>
+                {open && (
+                  <>
+                    {canCancelOrder(order) && (
+                      <Button variant="outline" onClick={() => setCancelOpen(true)}>
+                        <X aria-hidden="true" />
+                        Cancel order
+                      </Button>
+                    )}
+                    {permissions.canVoid && canVoidOrder(order) && (
+                      <Button variant="outline" onClick={() => setVoidOpen(true)}>
+                        <Ban aria-hidden="true" />
+                        Void order
+                      </Button>
+                    )}
+                    {blocker ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          {/* A disabled button can't show a tooltip, so the wrapper takes focus and hover. */}
+                          <span tabIndex={0} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            <Button disabled aria-describedby="close-blocker" className="pointer-events-none">
+                              <Lock aria-hidden="true" />
+                              Close order
+                            </Button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-60">{blocker}</TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <Button onClick={closeOrder} disabled={orderAction.isPending}>
+                        <CircleCheck aria-hidden="true" />
+                        Close order
+                      </Button>
+                    )}
+                    {blocker && (
+                      <span id="close-blocker" className="sr-only">
+                        {blocker}
                       </span>
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-60">{blocker}</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <Button onClick={closeOrder} disabled={orderAction.isPending}>
-                    <CircleCheck aria-hidden="true" />
-                    Close order
-                  </Button>
-                )}
-                {blocker && (
-                  <span id="close-blocker" className="sr-only">
-                    {blocker}
-                  </span>
-                )}
-                {permissions.canTakeOrders && canPay(order) && (
-                  <Button onClick={() => setPayOpen(true)}>
-                    <CreditCard aria-hidden="true" />
-                    Pay
-                  </Button>
+                    )}
+                    {permissions.canTakeOrders && canPay(order) && (
+                      <Button onClick={() => setPayOpen(true)}>
+                        <CreditCard aria-hidden="true" />
+                        Pay
+                      </Button>
+                    )}
+                  </>
                 )}
               </>
-            )}
-          </>
-        }
-      />
+            }
+          />
+        </>
+      )}
 
       {!open && (
         <p className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2.5 text-sm text-muted-foreground">
@@ -252,48 +302,73 @@ export function OrderPage() {
         </p>
       )}
 
-      {/* Phones: one pane at a time. */}
-      {open && (
-        <div role="group" aria-label="Show" className={cn(segmentGroupClass, 'grid-cols-2 md:hidden')}>
-          {(['menu', 'ticket'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={pane === value}
-              onClick={() => setPane(value)}
-              className={segmentClass(pane === value, 'inline-flex items-center justify-center gap-1.5')}
-            >
-              {value === 'menu' ? 'Menu' : `Ticket · ${formatPrice(order.totalAmount)}`}
-              {value === 'ticket' && (drafts > 0 || ready > 0) && (
-                <StatusChip tone={ready ? 'attention' : 'neutral'}>{ready ? `${ready} ready` : `${drafts} new`}</StatusChip>
-              )}
-            </button>
-          ))}
+      {phone && open && (
+        // The menu's search and categories stick right below this, so its height is fixed.
+        <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 flex h-14 items-center bg-background px-4">
+          <div role="group" aria-label="Show" className={cn(segmentGroupClass, 'w-full grid-cols-2')}>
+            {(['menu', 'ticket'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={pane === value}
+                onClick={() => showPane(value)}
+                className={segmentClass(pane === value, 'inline-flex items-center justify-center gap-1.5')}
+              >
+                {value === 'menu' ? 'Menu' : 'Order'}
+                {value === 'ticket' && (unsentCount > 0 || ready > 0) && (
+                  <StatusChip tone={ready ? 'attention' : 'warning'}>{ready ? `${ready} ready` : `${unsentCount} new`}</StatusChip>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
       <div className={cn('gap-4', open ? 'md:grid md:grid-cols-[minmax(0,1fr)_22rem] lg:grid-cols-[minmax(0,1fr)_26rem]' : 'mx-auto max-w-xl')}>
         {open && (
-          <div className={cn(pane !== 'menu' && 'hidden md:block')}>
-            <MenuBrowser onPick={(item) => setPicked((s) => ({ open: true, item, pickId: s.pickId + 1 }))} />
+          // Hidden rather than removed, so the search and the category survive a look at the order.
+          <div className={cn(phone && pane !== 'menu' && 'hidden')}>
+            <MenuBrowser
+              onPick={(dish) => (phone ? quickAdd.mutate(dish) : openSheet({ dish }))}
+              quick={phone ? { unsent: unsentByDish, onEdit: (dish) => editLastAdded(dish.id) } : undefined}
+            />
           </div>
         )}
         <Ticket
           order={order}
           permissions={permissions}
+          onEdit={phone ? (line) => openSheet({ line }) : undefined}
           className={cn(
             'md:sticky md:top-[4.5rem] md:max-h-[calc(100dvh-5.5rem)]',
-            open && pane !== 'ticket' && 'hidden md:flex',
+            phone && open && pane !== 'ticket' && 'hidden',
           )}
         />
       </div>
 
-      <AddItemSheet
+      {phone && open && (
+        <PhoneOrderBar
+          order={order}
+          sending={sending}
+          closing={orderAction.isPending}
+          onSend={() => void send()}
+          onPay={() => setPayOpen(true)}
+          onClose={closeOrder}
+          onShowOrder={() => showPane('ticket')}
+        />
+      )}
+
+      <ItemSheet
         order={order}
-        item={picked.item}
-        pickId={picked.pickId}
-        open={picked.open}
-        onOpenChange={(next) => setPicked((s) => ({ ...s, open: next }))}
+        target={sheet.target}
+        pickId={sheet.pickId}
+        open={sheet.open}
+        onOpenChange={(next) => setSheet((s) => ({ ...s, open: next }))}
+        onRemove={(line) =>
+          orderAction.mutate(
+            { order, action: { type: 'remove', itemId: line.id } },
+            { onError: (error) => notifyOrderError(error, `Couldn't remove ${line.name}`) },
+          )
+        }
       />
       <ConfirmDialog
         open={cancelOpen}
@@ -308,8 +383,8 @@ export function OrderPage() {
       <UnsentItemsDialog
         open={unsentGuard.blocked}
         count={unsentCount}
-        sending={sendingBeforeLeave}
-        onSend={() => void sendThenLeave()}
+        sending={sending}
+        onSend={() => void send(unsentGuard.proceed)}
         onLeave={unsentGuard.proceed}
         onStay={unsentGuard.stay}
       />

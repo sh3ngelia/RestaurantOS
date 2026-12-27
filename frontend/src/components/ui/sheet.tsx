@@ -26,16 +26,17 @@ function SheetContent({
         className={cn(
           'fixed inset-y-0 z-50 flex h-full w-[min(17rem,85vw)] flex-col bg-background outline-none',
           'duration-150 ease-out data-[state=closed]:animate-out data-[state=open]:animate-in',
+          'pt-[env(safe-area-inset-top)] max-md:h-[calc(100%-var(--keyboard-inset,0px))]',
           side === 'left' &&
-            'left-0 border-r border-border data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
+            'left-0 pl-[env(safe-area-inset-left)] border-r border-border data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
           side === 'right' &&
-            'right-0 border-l border-border data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+            'right-0 pr-[env(safe-area-inset-right)] border-l border-border data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
           className,
         )}
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="touch-target-square absolute top-3 right-3 grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <SheetPrimitive.Close className="touch-target-square absolute top-[calc(0.75rem+env(safe-area-inset-top))] right-3 grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           <X className="size-4" aria-hidden="true" />
           <span className="sr-only">{closeLabel}</span>
         </SheetPrimitive.Close>
@@ -52,7 +53,11 @@ function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn('mt-auto flex flex-col-reverse gap-2 border-t border-border p-5 sm:flex-row sm:justify-end', className)}
+      className={cn(
+        'mt-auto flex gap-2 border-t border-border p-5 md:justify-end',
+        'max-md:flex-wrap max-md:py-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:*:flex-1',
+        className,
+      )}
       {...props}
     />
   )

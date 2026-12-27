@@ -2,7 +2,7 @@ import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui'
 
 import { buttonVariants } from '@/components/ui/button'
-import { contentClassName, overlayClassName } from '@/components/ui/dialog'
+import { contentClassName, footerClassName, overlayClassName } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
 const AlertDialog = AlertDialogPrimitive.Root
@@ -29,7 +29,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn(footerClassName, className)}
       {...props}
     />
   )

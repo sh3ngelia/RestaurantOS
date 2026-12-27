@@ -40,10 +40,12 @@
    * waiting   booked or queued: reserved, held, confirmed, arriving soon
    * attention needs action now: food ready, running late (the accent)
    * danger    errors, allergens, no-shows
+   * pinned    the background of a kitchen ticket someone pinned
    */
   --status-active: oklch(0.52 0.11 155);
   --status-waiting: oklch(0.5 0.07 240);
   --status-attention: var(--primary);
+  --pinned: oklch(0.91 0.05 265);
   --status-danger: var(--destructive);
 
   --border: oklch(0.3 0.02 60 / 0.14);
@@ -76,6 +78,7 @@
 
   --status-active: oklch(0.74 0.11 155);
   --status-waiting: oklch(0.76 0.06 235);
+  --pinned: oklch(0.32 0.075 265);
 
   --border: oklch(0.95 0.02 70 / 0.1);
   --border-strong: oklch(0.95 0.02 70 / 0.17);
@@ -114,6 +117,7 @@
   --color-status-waiting: var(--status-waiting);
   --color-status-attention: var(--status-attention);
   --color-status-danger: var(--status-danger);
+  --color-pinned: var(--pinned);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-input: var(--input);
@@ -135,6 +139,12 @@
     /* Prices, times and counts line up in columns everywhere. */
     font-variant-numeric: tabular-nums;
     min-height: 100dvh;
+  }
+
+  /* Phones held sideways: clear of the notch. Bars and sheets add the top and bottom insets themselves. */
+  #root {
+    padding-right: env(safe-area-inset-right);
+    padding-left: env(safe-area-inset-left);
   }
 
   h1,
@@ -162,6 +172,13 @@
     -webkit-box-shadow: 0 0 0 1000px var(--surface-sunken) inset;
     caret-color: var(--foreground);
     transition: background-color 9999s;
+  }
+}
+
+/* The same condition as touch-target below, for anything else that differs on phones and tablets. */
+@custom-variant touch {
+  @media (width < 64rem), (pointer: coarse) {
+    @slot;
   }
 }
 
