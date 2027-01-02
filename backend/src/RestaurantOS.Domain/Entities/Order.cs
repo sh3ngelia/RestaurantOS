@@ -22,11 +22,11 @@ public class Order : BaseEntity
     public int? ClosedTableNumber { get; private set; }
     public string? ClosedWaiterName { get; private set; }
 
-    public Course? CurrentCourse { get; private set; }
+    public int? CurrentCourse { get; private set; }
 
-    public Course? NextCourse => _items
+    public int? NextCourse => _items
         .Where(i => i.Status == OrderItemStatus.Held)
-        .Min(i => (Course?)i.Course);
+        .Min(i => (int?)i.Course);
 
     private readonly List<OrderItem> _items = new();
     public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
@@ -78,21 +78,24 @@ public class Order : BaseEntity
 
     public IEnumerable<OrderItem> SidesOf(OrderItem dish) => _items.Where(i => i.ParentItemId == dish.Id);
 
+    // Without a course the dish goes into its category's, or into the running one if that has already gone out.
     public OrderItem AddItem(
         MenuItem menuItem,
         int quantity,
-        Course course,
+        int? course = null,
         string? notes = null,
         int? seatNumber = null,
         IReadOnlyCollection<Guid>? optionIds = null)
     {
         EnsureOpen();
         EnsureAvailable(menuItem);
-        ValidateCourse(course);
+        if (course is { } number)
+            Courses.Validate(number);
         var chosen = ChooseAvailable(menuItem, optionIds ?? []);
 
         var dish = new OrderItem(Id, NextLineNumber(), menuItem, quantity, course, notes, seatNumber);
         _items.Add(dish);
+        CatchUp(dish);
         SetOptions(dish, chosen);
         MarkAsUpdated();
         return dish;
@@ -121,13 +124,13 @@ public class Order : BaseEntity
                 item.UpdateQuantity(quantity);
         });
 
-    public void UpdateItem(Guid itemId, int quantity, Course course, string? notes, int? seatNumber) =>
+    public void UpdateItem(Guid itemId, int quantity, int course, string? notes, int? seatNumber) =>
         ChangeDish(itemId, "changed", dish => Update(dish, quantity, course, notes, seatNumber, chosen: null));
 
     public void UpdateItem(
         Guid itemId,
         int quantity,
-        Course course,
+        int course,
         string? notes,
         int? seatNumber,
         MenuItem menuItem,
@@ -142,6 +145,17 @@ public class Order : BaseEntity
             var chosen = optionIds.ToHashSet().SetEquals(current) ? null : ChooseAvailable(menuItem, optionIds);
             Update(dish, quantity, course, notes, seatNumber, chosen);
         });
+
+    public void MoveItems(IReadOnlyCollection<Guid> itemIds, int course)
+    {
+        EnsureOpen();
+        Courses.Validate(course);
+
+        foreach (var item in itemIds.Select(id => GetDish(id, "moved")).SelectMany(WithSides).ToList())
+            item.MoveTo(course);
+
+        MarkAsUpdated();
+    }
 
     public void SendRound(IReadOnlyCollection<Guid> unavailableMenuItemIds, DateTime utcNow)
     {
@@ -163,6 +177,10 @@ public class Order : BaseEntity
             var fix = soldOut.Any(i => i.IsSide) ? $"Change or remove {them}" : $"Remove {them} from the order";
             throw new DomainException($"Sold out: {string.Join(", ", names)}. {fix} before sending.");
         }
+
+        // The next course may have been fired since they were added.
+        foreach (var item in drafts)
+            CatchUp(item);
 
         var kitchenDrafts = drafts.Where(i => !i.FiresImmediately).ToList();
         if (CurrentCourse is null && kitchenDrafts.Count > 0)
@@ -387,12 +405,12 @@ public class Order : BaseEntity
     private void Update(
         OrderItem dish,
         int quantity,
-        Course course,
+        int course,
         string? notes,
         int? seatNumber,
         IReadOnlyList<ChosenOption>? chosen)
     {
-        ValidateCourse(course);
+        Courses.Validate(course);
 
         var unitTotal = chosen is null
             ? WithSides(dish).Sum(i => i.UnitTotal)
@@ -455,10 +473,11 @@ public class Order : BaseEntity
             .Where(dish => WithSides(dish).All(i => i.Status == OrderItemStatus.Ready))
             .ToList();
 
-    private static void ValidateCourse(Course course)
+    // What goes out right away belongs to the running course, never to one the guests have already had.
+    private void CatchUp(OrderItem item)
     {
-        if (!Enum.IsDefined(course))
-            throw new DomainException("Unknown course");
+        if (CurrentCourse is { } running && (item.FiresImmediately || item.Course < running))
+            item.MoveTo(running);
     }
 
     private OrderItem GetItem(Guid itemId) =>

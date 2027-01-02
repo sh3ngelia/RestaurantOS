@@ -28,7 +28,8 @@ public static class OrderMappings
             item.PaymentId,
             item.Options.Select(o => new OrderItemOptionResponse(o.OptionId, o.Name, o.Surcharge, o.Allergens.ToList())).ToList(),
             item.ParentItemId,
-            item.SideOptionId);
+            item.SideOptionId,
+            item.FiresImmediately);
 
     public static OrderResponse ToResponse(this Order order, int? tableNumber) =>
         new(

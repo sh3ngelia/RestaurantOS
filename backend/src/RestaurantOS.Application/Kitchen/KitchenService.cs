@@ -178,8 +178,8 @@ public class KitchenService : IKitchenService
             items.Where(i => screen.IsOpen(i.Item)).Min(i => i.Item.FiredAt),
             items
                 .Where(i => !i.IsBelowDish)
-                .OrderBy(i => i.Item.RoundNumber)
-                .ThenBy(i => i.Item.Course)
+                .OrderBy(i => i.Item.Course)
+                .ThenBy(i => i.Item.RoundNumber)
                 .GroupBy(LineKey)
                 .SelectMany(line => items
                     .Where(i => i.IsBelowDish && line.Contains(i.Dish))

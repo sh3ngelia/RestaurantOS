@@ -9,7 +9,7 @@ public record KitchenTicketItemResponse(
     IReadOnlyList<Guid> ItemIds,
     string Name,
     int Quantity,
-    Course Course,
+    int Course,
     int? SeatNumber,
     string? Notes,
     IReadOnlyList<Allergen> Allergens,
@@ -40,8 +40,8 @@ public record KitchenTicketResponse(
     string OrderNumber,
     int? TableNumber,
     string? WaiterName,
-    Course? CurrentCourse,
-    Course? NextCourse,
+    int? CurrentCourse,
+    int? NextCourse,
     DateTime? FiredAt,
     IReadOnlyList<KitchenTicketItemResponse> Items);
 

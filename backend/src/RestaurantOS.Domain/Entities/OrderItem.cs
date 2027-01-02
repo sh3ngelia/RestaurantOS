@@ -33,7 +33,7 @@ public class OrderItem : BaseEntity
     public PreparationStation StationType { get; private set; }
     public bool FiresImmediately { get; private set; }
 
-    public Course Course { get; private set; }
+    public int Course { get; private set; }
     public int Quantity { get; private set; }
     public int? SeatNumber { get; private set; }
     public string? Notes { get; private set; }
@@ -51,7 +51,7 @@ public class OrderItem : BaseEntity
 
     private OrderItem() { } // EF Core
 
-    internal OrderItem(Guid orderId, int lineNumber, MenuItem menuItem, int quantity, Course course, string? notes, int? seatNumber)
+    internal OrderItem(Guid orderId, int lineNumber, MenuItem menuItem, int quantity, int? course, string? notes, int? seatNumber)
     {
         ValidateQuantity(quantity);
         ValidateSeatNumber(seatNumber);
@@ -76,7 +76,7 @@ public class OrderItem : BaseEntity
         StationType = menuItem.Station.Type;
         FiresImmediately = menuItem.Station.FiresImmediately;
 
-        Course = course;
+        Course = course ?? menuItem.Category.DefaultCourse;
         Quantity = quantity;
         Notes = notes;
         SeatNumber = seatNumber;
@@ -122,7 +122,7 @@ public class OrderItem : BaseEntity
         MarkAsUpdated();
     }
 
-    internal void Update(int quantity, Course course, string? notes, int? seatNumber)
+    internal void Update(int quantity, int course, string? notes, int? seatNumber)
     {
         if (Status != OrderItemStatus.Draft)
             throw new DomainException("An item can only be changed before it is sent.");
@@ -134,6 +134,15 @@ public class OrderItem : BaseEntity
         Course = course;
         Notes = notes;
         SeatNumber = seatNumber;
+        MarkAsUpdated();
+    }
+
+    internal void MoveTo(int course)
+    {
+        if (Status != OrderItemStatus.Draft)
+            throw new DomainException($"{MenuItemName} has already been sent, so it stays in its course.");
+
+        Course = course;
         MarkAsUpdated();
     }
 

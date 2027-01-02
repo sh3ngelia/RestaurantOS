@@ -1,4 +1,5 @@
 ﻿using FluentValidation;
+using RestaurantOS.Domain.Common;
 
 namespace RestaurantOS.Application.Orders.Validators;
 
@@ -13,7 +14,7 @@ public class AddOrderItemRequestValidator : AbstractValidator<AddOrderItemReques
             .InclusiveBetween(1, 50).WithMessage("Quantity must be between 1 and 50.");
 
         RuleFor(x => x.Course)
-            .IsInEnum().WithMessage("Invalid course.");
+            .InclusiveBetween(Courses.First, Courses.Last).WithMessage($"Course must be between {Courses.First} and {Courses.Last}.");
 
         RuleFor(x => x.Notes)
             .MaximumLength(500);

@@ -4,7 +4,7 @@ import { ChefHat, Flame, HandPlatter, LoaderCircle, Pencil, Play, Send, Trash2, 
 import { toast } from 'sonner'
 
 import type { Allergen } from '@/api/menu'
-import { COURSES, type ItemAction, type Order, type OrderItem } from '@/api/orders'
+import type { ItemAction, Order, OrderItem } from '@/api/orders'
 import { AllergenBadges } from '@/components/AllergenBadges'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { QuantityStepper } from '@/components/QuantityStepper'
@@ -14,6 +14,7 @@ import { formatPrice } from '@/lib/format'
 import { collapseMotion } from '@/lib/motion'
 import { STATUS_TONE_CLASSES } from '@/lib/status-tones'
 import { cn } from '@/lib/utils'
+import { courseChoices, courseLabel, courseProgress, destination, sendLabel } from '../courses'
 import { notifyOrderError, useOrderAction, type OrderAction } from '../hooks'
 import { dishStatus, dishTotal, dishesOf, missingParts, sidesOf } from '../options'
 import type { OrderPermissions } from '../permissions'
@@ -24,12 +25,14 @@ import {
   canStart,
   canUndoReady,
   canUndoServe,
-  courseLabel,
+  countItems,
   isEditable,
   isOpen,
   nextHeldCourse,
   unsentItems,
 } from '../rules'
+import { CoursePicker } from './CoursePicker'
+import { CourseSection } from './CourseSection'
 import { ItemStatusChip } from './ItemStatusChip'
 
 const ITEM_ACTIONS: readonly ItemAction[] = ['serve', 'undo-serve', 'start', 'ready', 'undo-ready', 'cancel']
@@ -42,15 +45,25 @@ function busyKey(action: OrderAction): string | null {
   return null
 }
 
+/** What left the kitchen or bar for good, or never will. */
+const isDone = (item: OrderItem) => item.status === 'Served' || item.status === 'Cancelled'
+
+const itemsText = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`
+
 interface TicketProps {
   order: Order
+  now: Date
   permissions: OrderPermissions
   /** Changes an unsent line: its options, course, seat and notes. */
   onEdit: (item: OrderItem) => void
   className?: string
 }
 
-export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
+/**
+ * Everything on the order by course, under the same bars as on the kitchen's tickets. Once a course is
+ * running, what isn't sent yet comes first, each item with the course it will go to.
+ */
+export function Ticket({ order, now, permissions, onEdit, className }: TicketProps) {
   const orderAction = useOrderAction()
   const [cancelling, setCancelling] = useState<{ open: boolean; item: OrderItem | null }>({ open: false, item: null })
   // Status changes wait for the server's answer; these keys mark what's in flight.
@@ -91,16 +104,50 @@ export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
       })
   }
 
-  // Drinks first (every item on a Bar-type station, whatever its course), then kitchen items by course.
-  const sections = [
-    { key: 'drinks', label: 'Drinks', course: null, lines: dishes.filter((i) => i.stationType === 'Bar') },
-    ...COURSES.map((course) => ({
-      key: course,
-      label: courseLabel(course),
-      course,
-      lines: dishes.filter((i) => i.stationType !== 'Bar' && i.course === course),
-    })),
+  const additions = order.currentCourse === null ? [] : dishes.filter((i) => i.status === 'Draft')
+  const movable = additions.filter((i) => !i.firesImmediately)
+  const destinations = new Set(movable.map((i) => destination(order, i)))
+  const [sharedCourse = null] = destinations.size === 1 ? destinations : []
+
+  // Drinks first: they never wait for a course. Then the courses in order.
+  const rest = dishes.filter((i) => !additions.includes(i))
+  const isDrink = (item: OrderItem) => item.stationType === 'Bar' && item.firesImmediately
+  const courses = [...new Set(rest.filter((i) => !isDrink(i)).map((i) => i.course))].sort((a, b) => a - b)
+  const sections: { course: number | string; lines: OrderItem[] }[] = [
+    { course: 'Drinks', lines: rest.filter(isDrink) },
+    ...courses.map((course) => ({ course, lines: rest.filter((i) => !isDrink(i) && i.course === course) })),
   ].filter((section) => section.lines.length > 0)
+
+  const move = (items: OrderItem[], course: number) =>
+    tap({ type: 'move', itemIds: items.map((i) => i.id), course }, undefined, "Couldn't change the course")
+
+  const renderLines = (lines: OrderItem[], pickCourse = false) => (
+    <ul className="divide-y divide-border px-4">
+      <AnimatePresence initial={false}>
+        {lines.map((item) => (
+          <motion.li key={item.id} layout="position" {...collapseMotion} className="overflow-hidden">
+            <TicketLine
+              order={order}
+              item={item}
+              editable={editable}
+              permissions={permissions}
+              busyAction={ITEM_ACTIONS.find((a) => busy.has(`${item.id}:${a}`))}
+              onMove={pickCourse ? (course) => move([item], course) : undefined}
+              onEdit={() => onEdit(item)}
+              onQuantity={(quantity) => tap({ type: 'quantity', itemId: item.id, quantity })}
+              onRemove={() => tap({ type: 'remove', itemId: item.id }, undefined, `Couldn't remove ${item.name}`)}
+              onServe={() => tap({ type: 'item', itemId: item.id, action: 'serve' }, `${item.name} served`)}
+              onStart={() => tap({ type: 'item', itemId: item.id, action: 'start' })}
+              onReady={() => tap({ type: 'ready', itemIds: [item.id, ...sidesOf(order, item).map((s) => s.id)] }, `${item.name} is ready`)}
+              onUndoServe={() => tap({ type: 'item', itemId: item.id, action: 'undo-serve' }, `${item.name} is back to ready`)}
+              onUndoReady={() => tap({ type: 'item', itemId: item.id, action: 'undo-ready' })}
+              onCancel={() => setCancelling({ open: true, item })}
+            />
+          </motion.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  )
 
   return (
     <section
@@ -116,53 +163,63 @@ export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
         </p>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4">
-        {order.items.length === 0 ? (
-          <p className="py-10 text-center text-sm text-balance text-muted-foreground">
+      {/* Relative, or the hidden labels of a long ticket would make the page itself scroll on. */}
+      <div className="relative min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+        {order.items.length === 0 && (
+          <p className="px-4 py-10 text-center text-sm text-balance text-muted-foreground">
             {editable ? 'Tap a dish on the menu to start the ticket.' : 'Nothing was ordered.'}
           </p>
-        ) : (
-          sections.map(({ key, label, course, lines }) => {
-            return (
-              <div key={key} className="py-3 [&+&]:border-t [&+&]:border-border">
-                <h3 className="mb-1 flex items-center justify-between text-xs font-medium text-muted-foreground">
-                  {label}
-                  {course !== null && order.currentCourse === course && editable && (
-                    <span className="text-status-active">On now</span>
-                  )}
-                </h3>
-                <ul className="divide-y divide-border">
-                  <AnimatePresence initial={false}>
-                    {lines.map((item) => (
-                      <motion.li key={item.id} layout="position" {...collapseMotion} className="overflow-hidden">
-                        <TicketLine
-                          order={order}
-                          item={item}
-                          editable={editable}
-                          permissions={permissions}
-                          busyAction={ITEM_ACTIONS.find((a) => busy.has(`${item.id}:${a}`))}
-                          onEdit={() => onEdit(item)}
-                          onQuantity={(quantity) => tap({ type: 'quantity', itemId: item.id, quantity })}
-                          onRemove={() => tap({ type: 'remove', itemId: item.id }, undefined, `Couldn't remove ${item.name}`)}
-                          onServe={() => tap({ type: 'item', itemId: item.id, action: 'serve' }, `${item.name} served`)}
-                          onStart={() => tap({ type: 'item', itemId: item.id, action: 'start' })}
-                          onReady={() =>
-                            tap({ type: 'ready', itemIds: [item.id, ...sidesOf(order, item).map((s) => s.id)] }, `${item.name} is ready`)
-                          }
-                          onUndoServe={() =>
-                            tap({ type: 'item', itemId: item.id, action: 'undo-serve' }, `${item.name} is back to ready`)
-                          }
-                          onUndoReady={() => tap({ type: 'item', itemId: item.id, action: 'undo-ready' })}
-                          onCancel={() => setCancelling({ open: true, item })}
-                        />
-                      </motion.li>
-                    ))}
-                  </AnimatePresence>
-                </ul>
-              </div>
-            )
-          })
         )}
+        {additions.length > 0 && (
+          <section aria-label="Not sent">
+            <h3 className="flex items-center justify-between border-l-4 border-status-attention bg-status-attention/15 py-1.5 pr-4 pl-3 text-base leading-6 font-bold">
+              Not sent
+              <span className="text-status-attention tabular-nums">{unsent}</span>
+            </h3>
+            {movable.length > 1 && (
+              <div className="flex items-start gap-2 border-b border-border bg-sunken px-4 py-2">
+                <span className="touch-target flex h-8 shrink-0 items-center text-sm text-muted-foreground">Move all to</span>
+                <CoursePicker
+                  label="Course for all unsent items"
+                  choices={courseChoices(order, movable, sharedCourse)}
+                  value={sharedCourse}
+                  onPick={(course) => move(movable, course)}
+                />
+              </div>
+            )}
+            {renderLines(additions, true)}
+          </section>
+        )}
+        {sections.map(({ course, lines }) => {
+          const sent = lines.filter((i) => i.status !== 'Draft')
+          const count = countItems(lines.filter((i) => i.status !== 'Cancelled'))
+          return (
+            <CourseSection
+              key={course}
+              course={course}
+              progress={sent.length > 0 ? courseProgress(sent.flatMap((i) => [i, ...sidesOf(order, i)]), isDone) : null}
+              now={now}
+              summary={count > 0 ? itemsText(count) : 'cancelled'}
+              startOpen={!editable}
+              action={
+                editable &&
+                course === nextCourse && (
+                  <Button
+                    size="sm"
+                    disabled={busy.has('fireNext')}
+                    aria-busy={busy.has('fireNext')}
+                    onClick={() => tap({ type: 'fireNext' }, `${courseLabel(course)} fired`, "Couldn't fire the next course")}
+                  >
+                    {busy.has('fireNext') ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Flame aria-hidden="true" />}
+                    Fire<span className="sr-only"> {courseLabel(course).toLowerCase()}</span>
+                  </Button>
+                )
+              }
+            >
+              {renderLines(lines)}
+            </CourseSection>
+          )
+        })}
       </div>
 
       <div className="space-y-2.5 border-t border-border px-4 py-3">
@@ -183,39 +240,16 @@ export function Ticket({ order, permissions, onEdit, className }: TicketProps) {
           </dl>
         )}
         {editable && (
-          <div className="flex flex-col gap-2 sm:flex-row md:flex-col lg:flex-row">
-            {nextCourse && (
-              <Button
-                variant="outline"
-                size="lg"
-                className="flex-1"
-                disabled={busy.has('fireNext')}
-                aria-busy={busy.has('fireNext')}
-                onClick={() =>
-                  tap({ type: 'fireNext' }, `${courseLabel(nextCourse)} fired`, "Couldn't fire the next course")
-                }
-              >
-                {busy.has('fireNext') ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Flame aria-hidden="true" />}
-                Fire {courseLabel(nextCourse).toLowerCase()}
-              </Button>
-            )}
-            <Button
-              size="lg"
-              className="flex-1 max-md:hidden"
-              disabled={unsent === 0 || busy.has('send')}
-              aria-busy={busy.has('send')}
-              onClick={() =>
-                tap(
-                  { type: 'send' },
-                  `${unsent} ${unsent === 1 ? 'item' : 'items'} sent`,
-                  "Couldn't send the ticket",
-                )
-              }
-            >
-              {busy.has('send') ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
-              {busy.has('send') ? 'Sending…' : unsent > 0 ? `Send ${unsent}` : 'Nothing to send'}
-            </Button>
-          </div>
+          <Button
+            size="lg"
+            className="h-auto min-h-11 w-full py-2 whitespace-normal max-md:hidden"
+            disabled={unsent === 0 || busy.has('send')}
+            aria-busy={busy.has('send')}
+            onClick={() => tap({ type: 'send' }, `${itemsText(unsent)} sent`, "Couldn't send the ticket")}
+          >
+            {busy.has('send') ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+            {busy.has('send') ? 'Sending…' : unsent > 0 ? sendLabel(order) : 'Nothing to send'}
+          </Button>
         )}
       </div>
 
@@ -252,6 +286,8 @@ interface TicketLineProps {
   permissions: OrderPermissions
   /** The item action waiting for the server, if any; the line's other actions pause meanwhile. */
   busyAction?: ItemAction
+  /** Set on an item added to a running order: it then shows where it goes. */
+  onMove?: (course: number) => void
   onEdit: () => void
   onQuantity: (quantity: number) => void
   onRemove: () => void
@@ -269,6 +305,7 @@ function TicketLine({
   editable,
   permissions,
   busyAction,
+  onMove,
   onEdit,
   onQuantity,
   onRemove,
@@ -283,7 +320,7 @@ function TicketLine({
   const icon = (action: ItemAction, idle: ReactNode) =>
     busyAction === action ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : idle
   const draft = editable && isEditable(item)
-  const done = item.status === 'Served' || item.status === 'Cancelled'
+  const done = isDone(item)
   const sides = sidesOf(order, item)
   const status = dishStatus(order, item)
   const ready = status === 'Ready'
@@ -352,6 +389,20 @@ function TicketLine({
         </div>
       </div>
 
+      {editable && onMove && (
+        <div className="mt-2 md:pl-9.5">
+          {item.firesImmediately ? (
+            <p className="text-sm font-medium">Now, as soon as you send</p>
+          ) : (
+            <CoursePicker
+              label={`Course for ${item.name}`}
+              choices={courseChoices(order, [item], destination(order, item))}
+              value={destination(order, item)}
+              onPick={onMove}
+            />
+          )}
+        </div>
+      )}
       {editable && !done && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 md:pl-9.5">
           {draft && (

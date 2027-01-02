@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { doneTickets, isFinished, isHighlighted, needsDish, nextAction, orderForDisplay, placeInColumns, summariseDishes, tableList } from './rules.ts'
+import { doneTickets, isFinished, isHighlighted, needsDish, nextAction, orderForDisplay, placeInColumns, readyToGo, summariseDishes, tableList, ticketCourses } from './rules.ts'
 import { line, ticket } from './test-tickets.ts'
 
 const nothingPinned = new Set<string>()
@@ -25,7 +25,7 @@ test('a tap does nothing to items on hold or ready', () => {
 })
 
 test('a ticket with an item on hold is not done, though everything fired is', () => {
-  const waiting = ticket('a', [line({ status: 'Ready' }), line({ status: 'Held', course: 'Course2' })])
+  const waiting = ticket('a', [line({ status: 'Ready' }), line({ status: 'Held', course: 2 })])
 
   assert.equal(isFinished(waiting, 'station'), false)
   assert.deepEqual(doneTickets([waiting], 'station', nothingPinned), [])
@@ -52,17 +52,50 @@ test('a finished ticket stays out of the Done section while it is pinned', () =>
 })
 
 test('a course that was just fired is highlighted on a pinned ticket only', () => {
-  const fired = line({ course: 'Course2', firedAt: '2026-01-05T18:20:00.000Z' })
+  const fired = line({ course: 2, firedAt: '2026-01-05T18:20:00.000Z' })
 
   assert.equal(isHighlighted(fired, true), true)
   assert.equal(isHighlighted(fired, false), false)
 })
 
 test('on a pinned ticket, items fired when they were sent or already started are not highlighted', () => {
-  const started = line({ course: 'Course2', firedAt: '2026-01-05T18:20:00.000Z', status: 'InProgress' })
+  const started = line({ course: 2, firedAt: '2026-01-05T18:20:00.000Z', status: 'InProgress' })
 
   assert.equal(isHighlighted(line(), true), false)
   assert.equal(isHighlighted(started, true), false)
+})
+
+test('a ticket is grouped by course only, in numeric order, with add-ons inside their course', () => {
+  const added = line({ roundNumber: 2, isNew: true })
+  const courses = ticketCourses(ticket('a', [line({ course: 10, status: 'Held' }), line({ course: 2, status: 'Held' }), line(), added]), 'station')
+
+  assert.deepEqual(courses.map((c) => [c.course, c.state, c.items.length]), [
+    [1, 'now', 2],
+    [2, 'waiting', 1],
+    [10, 'waiting', 1],
+  ])
+})
+
+test('a course is done at the station once its items are ready, on the pass once they are served', () => {
+  const ready = ticket('a', [line({ status: 'Ready' })])
+
+  assert.equal(ticketCourses(ready, 'station')[0]?.state, 'done')
+  assert.equal(ticketCourses(ready, 'pass')[0]?.state, 'now')
+})
+
+test('a course is marked new only while everything in it is', () => {
+  const sentAt = '2026-01-05T18:30:00.000Z'
+  const added = line({ isNew: true, sentAt })
+
+  assert.equal(ticketCourses(ticket('a', [added]), 'station')[0]?.addedAt, sentAt)
+  assert.equal(ticketCourses(ticket('b', [line(), added]), 'station')[0]?.addedAt, null)
+})
+
+test('an add-on still being made does not hold back the dishes from before it', () => {
+  const ready = line({ status: 'Ready', quantity: 2 })
+
+  assert.deepEqual(readyToGo([ready, line({ roundNumber: 2 })]), { portions: 2, all: false })
+  assert.deepEqual(readyToGo([ready, line()]), { portions: 0, all: false })
 })
 
 test('Make now adds up fired, unfinished items across tables', () => {
@@ -78,12 +111,12 @@ test('Make now adds up fired, unfinished items across tables', () => {
 })
 
 test('Prepare next counts only the course each order fires next', () => {
-  const held = (course: 'Course2' | 'Course3', name: string) => line({ status: 'Held', course, name })
+  const held = (course: number, name: string) => line({ status: 'Held', course, name })
   const tickets = [
-    ticket('a', [held('Course2', 'Mtsvadi'), held('Course3', 'Churchkhela')], { nextCourse: 'Course2' }),
-    ticket('b', [held('Course3', 'Mtsvadi')], { nextCourse: 'Course3', tableNumber: null }),
+    ticket('a', [held(2, 'Mtsvadi'), held(3, 'Churchkhela')], { nextCourse: 2 }),
+    ticket('b', [held(3, 'Mtsvadi')], { nextCourse: 3, tableNumber: null }),
     // Its next course is another station's.
-    ticket('c', [held('Course3', 'Mtsvadi')], { nextCourse: 'Course2', tableNumber: 3 }),
+    ticket('c', [held(3, 'Mtsvadi')], { nextCourse: 2, tableNumber: 3 }),
   ]
 
   const { prepareNext } = summariseDishes(tickets)

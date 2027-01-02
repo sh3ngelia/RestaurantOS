@@ -8,7 +8,7 @@ import type {
   OptionGroupInput,
   VatRate,
 } from '@/api/menu'
-import type { Course } from '@/api/orders'
+import { LAST_COURSE } from '@/features/orders/courses'
 import { parsePrice, priceInputValue } from '@/lib/format'
 
 /*
@@ -124,7 +124,7 @@ export interface CategoryFormValues {
   name: string
   description: string
   displayOrder: string
-  defaultCourse: Course
+  defaultCourse: string
   vatRate: VatRate
 }
 
@@ -133,7 +133,7 @@ export function categoryFormValues(category: MenuCategory | null, nextDisplayOrd
     name: category?.name ?? '',
     description: category?.description ?? '',
     displayOrder: String(category?.displayOrder ?? nextDisplayOrder),
-    defaultCourse: category?.defaultCourse ?? 'Course1',
+    defaultCourse: String(category?.defaultCourse ?? 1),
     vatRate: category?.vatRate ?? 'Reduced',
   }
 }
@@ -155,6 +155,9 @@ export function validateCategory(values: CategoryFormValues): Errors<CategoryFie
 
   const orderError = validateDisplayOrder(values.displayOrder)
   if (orderError) errors.displayOrder = orderError
+
+  const course = Number(values.defaultCourse.trim())
+  if (!Number.isInteger(course) || course < 1 || course > LAST_COURSE) errors.defaultCourse = `Use a whole number from 1 to ${LAST_COURSE}.`
   return errors
 }
 
@@ -163,7 +166,7 @@ export function toCategoryInput(values: CategoryFormValues): MenuCategoryInput {
     name: values.name.trim(),
     description: values.description.trim() || null,
     displayOrder: Number(values.displayOrder.trim()),
-    defaultCourse: values.defaultCourse,
+    defaultCourse: Number(values.defaultCourse.trim()),
     vatRate: values.vatRate,
   }
 }

@@ -93,7 +93,7 @@ public class KitchenTests : ApiTestBase
     public async Task Tickets_OnlyDrinksInTheFirstRound_FoodIsNotNewInTheKitchen()
     {
         var waiter = await LoginAsync(Waiter);
-        var order = await SendRoundAsync(waiter, (await CreateDrinkAsync("Tarkhuna"), Course.Course1));
+        var order = await SendRoundAsync(waiter, (await CreateDrinkAsync("Tarkhuna"), 1));
 
         await SendAddOnAsync(waiter, order.Id, "Chakapuli");
 
@@ -119,7 +119,7 @@ public class KitchenTests : ApiTestBase
     {
         var waiter = await LoginAsync(Waiter);
         var dish = await CreateDishAsync("Badrijani");
-        var order = await SendRoundAsync(waiter, (dish, Course.Course1), (dish, Course.Course1));
+        var order = await SendRoundAsync(waiter, (dish, 1), (dish, 1));
 
         var ticket = Assert.Single(await TicketsAsync(await LoginAsync(Kitchen), order.Id));
 
@@ -141,7 +141,7 @@ public class KitchenTests : ApiTestBase
         var dish = await CreateDishAsync("Badrijani");
         var order = await OpenOrderAsync(manager, (await CreateTableAsync()).Id);
         var itemsUrl = $"/api/orders/{order.Id}/items";
-        await PostAsync<OrderResponse>(manager, itemsUrl, new AddOrderItemRequest(dish.Id, 1, Course.Course1, null, null));
+        await PostAsync<OrderResponse>(manager, itemsUrl, new AddOrderItemRequest(dish.Id, 1, 1, null, null));
         if (difference == "round")
             await PostAsync<OrderResponse>(manager, $"/api/orders/{order.Id}/send");
         if (difference == "allergens")
@@ -150,7 +150,7 @@ public class KitchenTests : ApiTestBase
         await PostAsync<OrderResponse>(manager, itemsUrl, new AddOrderItemRequest(
             dish.Id,
             1,
-            difference == "course" ? Course.Course2 : Course.Course1,
+            difference == "course" ? 2 : 1,
             difference == "notes" ? "No nuts" : null,
             difference == "seat" ? 3 : null));
         order = await PostAsync<OrderResponse>(manager, $"/api/orders/{order.Id}/send");
@@ -169,12 +169,12 @@ public class KitchenTests : ApiTestBase
         var starter = await CreateDishAsync("Pkhali");
         var main = await CreateDishAsync("Mtsvadi", (await CreateKitchenStationAsync()).Id);
         var dessert = await CreateDishAsync("Churchkhela");
-        var order = await SendRoundAsync(waiter, (starter, Course.Course1), (main, Course.Course2), (dessert, Course.Course3));
+        var order = await SendRoundAsync(waiter, (starter, 1), (main, 2), (dessert, 3));
 
         var ticket = Assert.Single(await StationTicketsAsync(await LoginAsync(Kitchen), starter.StationId, order.Id));
 
-        Assert.Equal((Course.Course1, Course.Course2), (ticket.CurrentCourse, ticket.NextCourse));
-        Assert.DoesNotContain(ticket.Items, i => i.Course == Course.Course2);
+        Assert.Equal((1, 2), (ticket.CurrentCourse, ticket.NextCourse));
+        Assert.DoesNotContain(ticket.Items, i => i.Course == 2);
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class KitchenTests : ApiTestBase
         var kitchen = await LoginAsync(Kitchen);
         var starter = await CreateDishAsync("Pkhali");
         var main = await CreateDishAsync("Shkmeruli");
-        var order = await SendRoundAsync(waiter, (starter, Course.Course1), (main, Course.Course2));
+        var order = await SendRoundAsync(waiter, (starter, 1), (main, 2));
 
         await PostAsync<OrderResponse>(kitchen, $"/api/orders/{order.Id}/fire-next");
 
@@ -210,7 +210,7 @@ public class KitchenTests : ApiTestBase
         var kitchen = await LoginAsync(Kitchen);
         var starter = await CreateDishAsync("Pkhali");
         var main = await CreateDishAsync("Shkmeruli");
-        var order = await SendRoundAsync(waiter, (starter, Course.Course1), (main, Course.Course2));
+        var order = await SendRoundAsync(waiter, (starter, 1), (main, 2));
 
         order = await PostAsync<OrderResponse>(
             kitchen,
@@ -227,7 +227,7 @@ public class KitchenTests : ApiTestBase
         var kitchen = await LoginAsync(Kitchen);
         var dish = await CreateDishAsync("Badrijani");
         var other = await CreateDishAsync("Tolma");
-        var order = await SendRoundAsync(waiter, (dish, Course.Course1), (dish, Course.Course1), (other, Course.Course1));
+        var order = await SendRoundAsync(waiter, (dish, 1), (dish, 1), (other, 1));
         await using var floor = await ConnectAsync(waiter);
         var told = new List<string>();
         var allArrived = new TaskCompletionSource();
@@ -268,7 +268,7 @@ public class KitchenTests : ApiTestBase
         var ready = await CreateDishAsync("Kubdari");
         var served = await CreateDishAsync("Tolma");
         var cancelled = await CreateDishAsync("Badrijani");
-        var order = await SendRoundAsync(manager, (ready, Course.Course1), (served, Course.Course1), (cancelled, Course.Course1));
+        var order = await SendRoundAsync(manager, (ready, 1), (served, 1), (cancelled, 1));
         await ItemActionAsync(manager, order, ready, "ready");
         await ItemActionAsync(manager, order, served, "serve");
         await ItemActionAsync(manager, order, cancelled, "cancel");
@@ -291,7 +291,7 @@ public class KitchenTests : ApiTestBase
         var waiter = await LoginAsync(Waiter);
         var bar = await LoginAsync(Bar);
         var drink = await CreateDrinkAsync("Tarkhuna");
-        var order = await SendRoundAsync(waiter, (drink, Course.Course1));
+        var order = await SendRoundAsync(waiter, (drink, 1));
         await ItemActionAsync(bar, order, drink, "ready");
 
         var ticket = Assert.Single(await StationTicketsAsync(bar, drink.StationId, order.Id));
@@ -307,7 +307,7 @@ public class KitchenTests : ApiTestBase
     {
         var manager = await LoginAsync(Manager);
         var dish = await CreateDishAsync("Kuchmachi");
-        var order = await SendRoundAsync(manager, (dish, Course.Course1));
+        var order = await SendRoundAsync(manager, (dish, 1));
         await ItemActionAsync(manager, order, dish, itemAction);
         var whileOpen = await StationTicketsAsync(manager, dish.StationId, order.Id);
         if (orderAction == "close")
@@ -388,7 +388,7 @@ public class KitchenTests : ApiTestBase
         return await PostAsync<OrderResponse>(waiter, $"/api/orders/{orderId}/send");
     }
 
-    private async Task<OrderResponse> SendRoundAsync(HttpClient waiter, params (MenuItemResponse MenuItem, Course Course)[] items)
+    private async Task<OrderResponse> SendRoundAsync(HttpClient waiter, params (MenuItemResponse MenuItem, int Course)[] items)
     {
         var order = await OpenOrderAsync(waiter, (await CreateTableAsync()).Id);
 
@@ -402,7 +402,7 @@ public class KitchenTests : ApiTestBase
     {
         var first = await CreateDishAsync("Pkhali");
         var second = await CreateDishAsync("Shkmeruli");
-        var order = await SendRoundAsync(manager, (first, Course.Course1), (second, Course.Course2));
+        var order = await SendRoundAsync(manager, (first, 1), (second, 2));
         await ItemActionAsync(manager, order, first, "ready");
         order = await PostAsync<OrderResponse>(manager, $"/api/orders/{order.Id}/fire-next");
         return (order, first, second);

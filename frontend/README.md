@@ -277,12 +277,13 @@ Two panes on tablets and desktops (menu left, ticket right). On phones a Menu / 
 - **Item sheet:** a dialog, or a sheet from the bottom on phones, with the dish's options, a quantity stepper (1-50), the course, an optional seat and notes (at most 500 characters). On phones a dish that asks for nothing is added with one tap instead. The same sheet changes a line until it is sent.
   - **Options:** [options.ts](src/features/orders/options.ts) mirrors the group rules of the API. In a group with one choice, picking another replaces the first; a full group disables the rest. Submitting with a required group open says so and moves focus there. A line whose options stay as they were keeps the prices it was ordered with.
   - **Sold-out sides** are marked "86'd" and can't be picked. The sheet follows the live menu while it is open.
-  - **Default course:** taken from the category name, so "Starter(s)" gives Starter, "Dessert(s)" gives Dessert, and anything else Main.
-  - **Stations that fire immediately:** the item still picks a course, but the sheet notes that it goes out as soon as you send. This follows the station's `firesImmediately` flag (from `GET /api/stations`), which is also what the server uses.
+  - **Course:** only the courses this order already uses, plus **New course**. It starts on the category's default course, or on **Now** once that course has been fired.
+  - **Stations that fire immediately:** there is no course to pick; the sheet says that the item goes out as soon as you send. This follows the station's `firesImmediately` flag (from `GET /api/stations`), which is also what the server uses.
   - **Fresh every time:** the form is keyed per pick, so a quick second tap never inherits the previous item's quantity or course.
 
 **Ticket pane.**
-- **Grouping:** a **Drinks** section at the top holds every item whose `stationType` is `Bar`, whatever its course. Kitchen items follow, grouped by course (Starters / Mains / Desserts).
+- **Grouping:** a **Drinks** section at the top holds the bar items that go out as soon as they are sent. The rest follows by course, always in order, under the same full-width bars as on the kitchen display: NOW with its minutes, WAITING, or DONE as one line that opens with a tap. The next waiting course has its **Fire** button in the bar.
+- **Adding to a sent order:** new items wait in a **Not sent** block on top. Each shows where it goes, changeable with one tap: **Now** (joins the running course), a waiting course, or **New course** (on hold until fired). **Move all to** moves them together. The rules are in [courses.ts](src/features/orders/courses.ts). A first send has no such block: its items sit in their courses, and the first course goes out.
 - **Lines:** each shows quantity, name, the station name as small secondary text, seat, notes, allergens in a red warning style, line price and a status chip (New, Held, Sent, Preparing, Ready, Served, Cancelled).
 - **One line per dish:** its options and sides are listed under it ("+ Medium", "+ Truffle Mash (Hot)"), and the price covers all of them. While a part is still being made, the line says "Waiting for Truffle Mash".
 - **Status chips come from the API.** Each chip shows the item's `status` from the latest response exactly. The client never works out Held, Sent or anything else from course or `currentCourse`.
@@ -295,9 +296,9 @@ Two panes on tablets and desktops (menu left, ticket right). On phones a Menu / 
 | Ready                      | **Serve**, and the line is highlighted                                  |
 | Sent, Preparing (Manager)  | Start (Sent only), Mark ready                                           |
 
-- **Footer:** the total in EUR, **Send N** (enabled only when there are new lines), and **Fire mains** / **Fire desserts** while held items exist. The label comes from the next held course.
+- **Footer:** the total in EUR and the send button, which says what will happen: "Send 3: 1 now, 2 in Course 3". It is enabled only when there are new lines.
 - **Header:** **Close order** stays disabled until the API would accept it, with a tooltip giving the reason ("2 items are still to be served or cancelled."). **Cancel order** appears only while nothing has been sent.
-- **Leaving with unsent items:** navigating away from an order that has Draft items asks first: "3 items have not been sent to the kitchen", with **Send now** (sends the round, then leaves), **Leave without sending** and **Stay** (also Esc). Changing only the query string, closing or cancelling the order, and signing out never ask. Reloading or closing the tab gets the browser's own "Leave site?" prompt, whose wording browsers don't let the app change. The guard is [useUnsentItemsGuard](src/features/orders/useUnsentItemsGuard.ts), built on React Router's `useBlocker`.
+- **Leaving with unsent items:** navigating away from an order that has Draft items asks first: "3 items have not been sent to the kitchen", with the same send button as the ticket (sends the round, then leaves), **Leave without sending** and **Stay** (also Esc). Changing only the query string, closing or cancelling the order, and signing out never ask. Reloading or closing the tab gets the browser's own "Leave site?" prompt, whose wording browsers don't let the app change. The guard is [useUnsentItemsGuard](src/features/orders/useUnsentItemsGuard.ts), built on React Router's `useBlocker`.
 
 **Rules mirrored from the domain.** [rules.ts](src/features/orders/rules.ts) decides which buttons to offer from the statuses the API reports. It never predicts new statuses:
 - **Fire next:** the button appears while any item is Held and is labelled after the lowest held course.
@@ -305,7 +306,7 @@ Two panes on tablets and desktops (menu left, ticket right). On phones a Menu / 
 - **Cancel order:** only while every line is new or cancelled.
 
 **Updates.**
-- **Optimistic:** quantity and remove on new lines update at once, because they don't change any status, and roll back if refused.
+- **Optimistic:** quantity, course and remove on new lines update at once, because they don't change any status, and roll back if refused.
 - **Server-confirmed:** send, fire, serve, start, mark ready and cancel item wait for the server. The pressed button shows a spinner, the line's other actions pause, and Send reads "Sending…" until the full order comes back and replaces the ticket.
 - **Errors:** a refused action's 400 `detail` appears as a toast.
 - **Ending the order:** closing and cancelling also wait for the server, then return to the overview.
@@ -346,12 +347,13 @@ The screens at the stations and the passes. **Kitchen Display** (`/m/kitchen`) i
 **Built for the wall.**
 - **Readable at a distance:** large type, high contrast and few controls.
 - **Full screen** hides the sidebar and top bar and asks the browser for full screen through the Fullscreen API. Where the API isn't available, as on iPhone Safari, the chrome is still hidden. Esc or the button leaves full screen, and so does leaving the page.
-- **One ticket per order**, with every add-on in its own block on it ("Added 23:06"). Tickets stack in columns without gaps, pinned ones first, then the oldest first: the first row reads left to right, and each next ticket goes where there is room soonest. A ticket keeps its column while it grows or shrinks.
+- **One ticket per order.** An add-on sits inside its course with a "NEW 23:06" tag and a highlight until someone starts it or marks it ready; a course that is new as a whole has the tag in its bar too, and the header counts them ("+1 new"). Tickets stack in columns without gaps, pinned ones first, then the oldest first: the first row reads left to right, and each next ticket goes where there is room soonest. A ticket keeps its column while it grows or shrinks.
 - **Header:** two lines. Table number, short order number and minutes waiting; then the waiter, when the first items were sent and the course the order is at.
 - **Time states:** under 10 minutes is normal; from 10 minutes the time and frame turn to the accent; from 15 minutes they turn red. The thresholds are `TICKET_WARNING_MINUTES` and `TICKET_LATE_MINUTES` in [rules.ts](src/features/kitchen/rules.ts).
-- **Lines** are grouped by course: a status marker with its own shape (empty circle waiting, half full in progress, tick ready, two bars on hold), quantity, name, seat, notes, and allergens as red text tags. Items share a line only when their options are identical too. Allergens are never shown by colour alone.
+- **Courses:** the ticket is grouped by course only, always in order. Each course has a full-width bar with its number, state and time: **NOW** with the minutes since it was fired (inverted, the strongest), **WAITING** (muted) and **DONE** (one line that opens with a tap). Text and brightness tell them apart, not only colour.
+- **Lines** show a status marker with its own shape (empty circle waiting, half full in progress, tick ready, two bars on hold), quantity, name, seat, notes, and allergens as red text tags. Items share a line only when their options are identical too. Allergens are never shown by colour alone.
 - **Options and sides:** instructions are indented under the dish ("+ Medium"). The dish's station also lists its sides in grey with their station; the side's own station shows it as an item with "for: Rib Eye Steak, Table 203". The pass shows the sides under their dish, each with its own status.
-- **Held items** (sent, but waiting for their course to be fired; `firedAt` is null) sit in a muted "Course 2 on hold" group with no actions: the API refuses to start them. A ticket with items on hold is never done. With only held items left it shows "On hold" instead of a time, muted and dashed, in its place among the others. The count in the header counts the two apart ("4 tickets · 1 on hold").
+- **Held items** (sent, but waiting for their course to be fired; `firedAt` is null) sit under a WAITING bar with no actions: the API refuses to start them. A ticket with items on hold is never done. With only held items left it shows "On hold" instead of a time, muted and dashed, in its place among the others. The count in the header counts the two apart ("4 tickets · 1 on hold").
 - **Pins:** one tap pins a ticket on this device ([pins.ts](src/features/kitchen/pins.ts), `localStorage`). It moves to the front on a blue background and stays there, finished or not, until it is unpinned or the order ends. Bumping it asks first, and the items of a course fired later are highlighted on it.
 
 **Station screen.**
@@ -365,7 +367,7 @@ The screens at the stations and the passes. **Kitchen Display** (`/m/kitchen`) i
 **Pass screens** (Kitchen pass, Bar overview, All stations).
 - **Same tickets, wider view:** every item of that type (or every item, on All stations) with its station name. Ready lines are tinted in the accent.
 - **One tap makes an item ready**, whether a station has started it or not. **Undo** takes it back.
-- **Ready to go:** when every fired item in a course is Ready, that course and the card say "Ready to go", and the card is outlined in the accent.
+- **Ready to go:** when every fired item in a course is Ready, its bar says "Ready to go" and the card is outlined in the accent. A late add-on does not hold the finished dishes back: the bar then says "2 ready to go".
 - **Held courses:** shown muted with their station names, like on station screens. "Ready to go" only looks at fired items.
 - **Fire next:** on the Kitchen pass only, on a ticket with held items, Kitchen and Manager get **Fire course 2**, which calls `POST /api/orders/{orderId}/fire-next`. It waits for the server, then refreshes; a refusal shows the 400 `detail` as a toast.
 - **Timing cue:** above the button, how long ago the course before the held one was marked ready ("Course 1 ready 6 min ago"), or "Course 1 not all ready yet". Ticket items carry no `readyAt`, so this comes from the order itself (`GET /api/orders/{id}`, cached under the same key `OrderChanged` refreshes), fetched only for tickets with held items.
@@ -457,7 +459,7 @@ Permissions live in [src/features/menu/permissions.ts](src/features/menu/permiss
 - item description at most 1000 characters
 - price greater than 0, at most 2 decimal places (`decimal(10,2)`)
 - prep time a whole number from 1 to 240 minutes
-- category name at most 100 characters, description at most 500, display order 0 or higher
+- category name at most 100 characters, description at most 500, display order 0 or higher, default course 1 to 20
 
 The price field also accepts `12,50` and `€12.50`. Client validation gives instant feedback, and server errors are always shown too.
 

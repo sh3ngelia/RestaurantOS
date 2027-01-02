@@ -11,7 +11,7 @@ public class VatTests
     {
         var order = DineInOrder();
 
-        var item = order.AddItem(Dish("Saperavi", 8m, Bar(), VatRate.Standard), 1, Course.Course2);
+        var item = order.AddItem(Dish("Saperavi", 8m, Bar(), VatRate.Standard), 1, 2);
 
         Assert.Equal(VatRate.Standard, item.VatRate);
         Assert.Equal(19m, item.VatPercent);
@@ -22,9 +22,9 @@ public class VatTests
     {
         var order = DineInOrder();
         var wine = Dish("Saperavi", 8m, Bar(), VatRate.Standard);
-        var item = order.AddItem(wine, 1, Course.Course2);
+        var item = order.AddItem(wine, 1, 2);
 
-        wine.Category.Update("Drinks", null, 1, VatRate.Reduced, Course.Course1);
+        wine.Category.Update("Drinks", null, 1, VatRate.Reduced, 1);
 
         Assert.Equal(VatRate.Standard, item.VatRate);
         Assert.Equal(19m, item.VatPercent);
@@ -36,8 +36,8 @@ public class VatTests
         var order = DineInOrder();
         var kitchen = Kitchen();
         for (var i = 0; i < 3; i++)
-            order.AddItem(Dish("Khinkali", 2.80m, kitchen), 1, Course.Course2);
-        order.AddItem(Dish("Lemonade", 4m, Bar(), VatRate.Standard), 3, Course.Course2);
+            order.AddItem(Dish("Khinkali", 2.80m, kitchen), 1, 2);
+        order.AddItem(Dish("Lemonade", 4m, Bar(), VatRate.Standard), 3, 2);
 
         var lines = order.VatBreakdown();
 
@@ -53,8 +53,8 @@ public class VatTests
     public void VatBreakdown_CancelledItem_IsLeftOut()
     {
         var order = DineInOrder();
-        var soup = order.AddItem(Dish("Soup", 8m, Kitchen()), 1, Course.Course2);
-        order.AddItem(Dish("Lemonade", 4m, Bar(), VatRate.Standard), 1, Course.Course2);
+        var soup = order.AddItem(Dish("Soup", 8m, Kitchen()), 1, 2);
+        order.AddItem(Dish("Lemonade", 4m, Bar(), VatRate.Standard), 1, 2);
         order.SendRound([], Now);
 
         order.CancelItem(soup.Id);

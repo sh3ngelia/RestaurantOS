@@ -9,7 +9,7 @@ public record MenuItemResponse(
     decimal Price,
     Guid CategoryId,
     string CategoryName,
-    Course DefaultCourse,
+    int DefaultCourse,
     Guid StationId,
     string StationName,
     PreparationStation StationType,

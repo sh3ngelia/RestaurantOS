@@ -15,9 +15,9 @@ internal static class TestData
 
     public static Station Bar() => new("Bar", PreparationStation.Bar, firesImmediately: true, displayOrder: 2);
 
-    public static MenuItem Dish(string name, decimal price, Station station, VatRate vatRate = VatRate.Reduced)
+    public static MenuItem Dish(string name, decimal price, Station station, VatRate vatRate = VatRate.Reduced, int course = 1)
     {
-        var category = new MenuCategory(vatRate == VatRate.Standard ? "Drinks" : "Food", null, 1, vatRate, Course.Course1);
+        var category = new MenuCategory(vatRate == VatRate.Standard ? "Drinks" : "Food", null, 1, vatRate, course);
         var dish = new MenuItem(name, null, price, category.Id, station.Id, preparationTimeInMinutes: 10);
 
         typeof(MenuItem).GetProperty(nameof(MenuItem.Station))!.SetValue(dish, station);
@@ -35,7 +35,7 @@ internal static class TestData
         var kitchen = Kitchen();
 
         foreach (var price in prices)
-            order.AddItem(Dish($"Dish {price}", price, kitchen), 1, Course.Course2);
+            order.AddItem(Dish($"Dish {price}", price, kitchen), 1, 2);
 
         return order;
     }

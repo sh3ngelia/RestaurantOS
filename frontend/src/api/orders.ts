@@ -3,9 +3,6 @@ import type { Allergen, VatRate } from './menu'
 import type { StationType } from './stations'
 import { parseUtc } from '@/lib/dates'
 
-export const COURSES = ['Course1', 'Course2', 'Course3', 'Course4', 'Course5', 'Course6'] as const
-export type Course = (typeof COURSES)[number]
-
 export type OrderStatus = 'Opened' | 'Closed' | 'Cancelled'
 export type PaymentMethod = 'Cash' | 'Card'
 export type OrderType = 'DineIn' | 'Takeaway' | 'Delivery'
@@ -32,8 +29,9 @@ export interface OrderItem {
   unitPrice: number
   quantity: number
   totalPrice: number
-  course: Course
-  /** The station the item was ordered for; firing follows the station's firesImmediately flag on the server. */
+  /** 1, 2, 3 and so on, as many as the order needs. */
+  course: number
+  /** The station the item was ordered for. */
   stationId: string
   stationName: string
   stationType: StationType
@@ -54,6 +52,8 @@ export interface OrderItem {
   parentItemId: string | null
   /** The menu option a side was chosen as. */
   sideOptionId: string | null
+  /** Its station gets it as soon as the order is sent, whatever its course. A side goes with its dish. */
+  firesImmediately: boolean
 }
 
 export interface Payment {
@@ -77,7 +77,8 @@ export interface Order {
   tableNumber: number | null
   waiterId: string | null
   notes: string | null
-  currentCourse: Course | null
+  /** The course that is running: the one fired last. Null until something for a course was sent. */
+  currentCourse: number | null
   totalAmount: number
   createdAt: string
   items: OrderItem[]
@@ -154,14 +155,15 @@ export interface Receipt {
 export interface AddItemInput {
   menuItemId: string
   quantity: number
-  course: Course
+  /** Null for where the dish goes by default. */
+  course: number | null
   notes: string | null
   seatNumber: number | null
   optionIds?: string[]
 }
 
 /** Everything that can still change on an unsent item. Without optionIds the options stay as they are. */
-export type UpdateItemInput = Omit<AddItemInput, 'menuItemId'>
+export type UpdateItemInput = Omit<AddItemInput, 'menuItemId'> & { course: number }
 
 /** Item-level actions exposed as POST /api/orders/{id}/items/{itemId}/{action}. */
 export type ItemAction = 'serve' | 'undo-serve' | 'cancel' | 'start' | 'ready' | 'undo-ready'
@@ -204,6 +206,8 @@ export const ordersApi = {
     normalise(await apiRequest<Order>(`${BASE}/${id}/items/${itemId}`, { method: 'PATCH', body: { quantity } })),
   updateItem: async (id: string, itemId: string, input: UpdateItemInput) =>
     normalise(await apiRequest<Order>(`${BASE}/${id}/items/${itemId}`, { method: 'PUT', body: input })),
+  /** Unsent dishes only; their sides go with them. */
+  moveItems: (id: string, itemIds: string[], course: number) => post(`${BASE}/${id}/items/move`, { itemIds, course }),
   removeItem: async (id: string, itemId: string) =>
     normalise(await apiRequest<Order>(`${BASE}/${id}/items/${itemId}`, { method: 'DELETE' })),
   send: (id: string) => post(`${BASE}/${id}/send`),

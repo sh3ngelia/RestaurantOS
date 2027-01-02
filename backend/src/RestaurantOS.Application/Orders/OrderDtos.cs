@@ -9,7 +9,7 @@ public record OrderItemResponse(
     decimal UnitPrice,
     int Quantity,
     decimal TotalPrice,
-    Course Course,
+    int Course,
     Guid StationId,
     string StationName,
     PreparationStation StationType,
@@ -24,7 +24,8 @@ public record OrderItemResponse(
     Guid? PaymentId,
     IReadOnlyList<OrderItemOptionResponse> Options,
     Guid? ParentItemId,
-    Guid? SideOptionId);
+    Guid? SideOptionId,
+    bool FiresImmediately);
 
 // An instruction such as "Medium". A prepared side is an item of its own, right after the dish in ParentItemId.
 public record OrderItemOptionResponse(Guid OptionId, string Name, decimal Surcharge, IReadOnlyList<Allergen> Allergens);
@@ -38,7 +39,7 @@ public record OrderResponse(
     int? TableNumber,
     Guid? WaiterId,
     string? Notes,
-    Course? CurrentCourse,
+    int? CurrentCourse,
     decimal TotalAmount,
     DateTime CreatedAt,
     IReadOnlyList<OrderItemResponse> Items,
@@ -61,10 +62,11 @@ public record PaymentResponse(
 
 public record OpenOrderRequest(Guid TableId, string? Notes);
 
+// Without a course the dish goes where Order.AddItem puts it.
 public record AddOrderItemRequest(
     Guid MenuItemId,
     int Quantity,
-    Course Course,
+    int? Course,
     string? Notes,
     int? SeatNumber,
     IReadOnlyList<Guid>? OptionIds = null);
@@ -75,10 +77,12 @@ public record UpdateOrderItemQuantityRequest(int Quantity);
 // Without OptionIds the options stay as they are.
 public record UpdateOrderItemRequest(
     int Quantity,
-    Course Course,
+    int Course,
     string? Notes,
     int? SeatNumber,
     IReadOnlyList<Guid>? OptionIds = null);
+
+public record MoveOrderItemsRequest(IReadOnlyList<Guid> ItemIds, int Course);
 
 public record MarkItemsReadyRequest(IReadOnlyList<Guid> ItemIds);
 

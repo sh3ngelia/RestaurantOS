@@ -40,7 +40,7 @@ public class OptionTests : ApiTestBase
         var order = await OpenOrderAsync(manager, (await CreateTableAsync()).Id);
 
         var response = await manager.PostAsJsonAsync(
-            $"/api/orders/{order.Id}/items", new AddOrderItemRequest(steak.Id, 1, Course.Course1, null, null), Json);
+            $"/api/orders/{order.Id}/items", new AddOrderItemRequest(steak.Id, 1, 1, null, null), Json);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("Doneness", (await ReadAsync<ProblemDetails>(response)).Detail);
@@ -55,7 +55,7 @@ public class OptionTests : ApiTestBase
 
         var response = await manager.PutAsJsonAsync(
             $"/api/orders/{order.Id}/items/{order.Items[0].Id}",
-            new UpdateOrderItemRequest(2, Course.Course2, null, null, Pick(steak, "Rare", mash.Name)),
+            new UpdateOrderItemRequest(2, 2, null, null, Pick(steak, "Rare", mash.Name)),
             Json);
         response.EnsureSuccessStatusCode();
 
@@ -190,7 +190,7 @@ public class OptionTests : ApiTestBase
         var manager = await LoginAsync(Manager);
         var (steak, mash) = await CreateSteakAsync();
         var order = await OrderAsync(manager, steak, "Medium", "Pepper Sauce", mash.Name);
-        await AddItemAsync(manager, order.Id, (await CreateDishAsync("Lobio")).Id, Course.Course1);
+        await AddItemAsync(manager, order.Id, (await CreateDishAsync("Lobio")).Id, 1);
         await SendAsync(manager, order);
         order = await ItemActionAsync(manager, order.Id, order.Items[0].Id, "serve");
 
@@ -345,11 +345,11 @@ public class OptionTests : ApiTestBase
     {
         var order = await OpenOrderAsync(client, (await CreateTableAsync()).Id);
         return await PostAsync<OrderResponse>(
-            client, $"/api/orders/{order.Id}/items", new AddOrderItemRequest(dish.Id, 1, Course.Course1, notes, null, Pick(dish, options)));
+            client, $"/api/orders/{order.Id}/items", new AddOrderItemRequest(dish.Id, 1, 1, notes, null, Pick(dish, options)));
     }
 
     private static Task<OrderResponse> AddAsync(HttpClient client, Guid orderId, MenuItemResponse dish, params string[] options) =>
-        PostAsync<OrderResponse>(client, $"/api/orders/{orderId}/items", new AddOrderItemRequest(dish.Id, 1, Course.Course1, null, null, Pick(dish, options)));
+        PostAsync<OrderResponse>(client, $"/api/orders/{orderId}/items", new AddOrderItemRequest(dish.Id, 1, 1, null, null, Pick(dish, options)));
 
     private static Task<OrderResponse> SendAsync(HttpClient client, OrderResponse order) =>
         PostAsync<OrderResponse>(client, $"/api/orders/{order.Id}/send");

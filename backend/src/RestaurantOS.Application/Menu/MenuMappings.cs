@@ -1,4 +1,5 @@
-﻿using RestaurantOS.Domain.Entities;
+﻿using RestaurantOS.Domain.Common;
+using RestaurantOS.Domain.Entities;
 using RestaurantOS.Domain.Enums;
 
 namespace RestaurantOS.Application.Menu;
@@ -23,7 +24,7 @@ public static class MenuMappings
             item.Price,
             item.CategoryId,
             item.Category?.Name ?? string.Empty,
-            item.Category?.DefaultCourse ?? Course.Course1,
+            item.Category?.DefaultCourse ?? Courses.First,
             item.StationId,
             item.Station?.Name ?? string.Empty,
             item.Station?.Type ?? PreparationStation.Kitchen,

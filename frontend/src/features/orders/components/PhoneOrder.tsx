@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { ArrowLeft, Ban, CircleCheck, CreditCard, EllipsisVertical, LoaderCircle, ReceiptText, Send, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { formatElapsed } from '@/lib/dates'
 import { formatPrice } from '@/lib/format'
+import { sendPreview } from '../courses'
 import type { OrderPermissions } from '../permissions'
 import { canCancelOrder, canPay, canVoidOrder, closeBlocker, isOpen, nextStep, unsentItems } from '../rules'
 
@@ -95,6 +96,7 @@ export function PhoneOrderBar({ order, sending, closing, onSend, onPay, onClose,
   const unsent = unsentItems(order)
   const step = nextStep(order)
   const blocker = step === 'close' ? closeBlocker(order) : null
+  const send = sendPreview(order)
 
   let note: ReactNode
   if (unsent > 0) note = <span className="font-medium text-status-attention">{unsent} not sent</span>
@@ -124,7 +126,26 @@ export function PhoneOrderBar({ order, sending, closing, onSend, onPay, onClose,
 
       {step === 'send' && (
         <BarButton onClick={onSend} disabled={unsent === 0} busy={sending} icon={<Send aria-hidden="true" />}>
-          {unsent > 0 ? `Send ${unsent}` : 'Send'}
+          {unsent > 0 ? (
+            <span className="min-w-0 leading-tight">
+              {send.action}
+              {send.parts.length > 0 && (
+                <>
+                  <span className="sr-only">: </span>
+                  <span className="block text-xs font-medium whitespace-normal">
+                    {send.parts.map((part, index) => (
+                      <Fragment key={part}>
+                        {index > 0 && ', '}
+                        <span className="whitespace-nowrap">{part}</span>
+                      </Fragment>
+                    ))}
+                  </span>
+                </>
+              )}
+            </span>
+          ) : (
+            'Send'
+          )}
         </BarButton>
       )}
       {step === 'pay' && (
@@ -151,7 +172,7 @@ interface BarButtonProps {
 
 function BarButton({ onClick, disabled = false, busy = false, icon, children }: BarButtonProps) {
   return (
-    <Button className="h-12 min-w-40 text-base" onClick={onClick} disabled={disabled || busy} aria-busy={busy}>
+    <Button className="h-auto min-h-12 max-w-[60%] min-w-40 py-1 text-base" onClick={onClick} disabled={disabled || busy} aria-busy={busy}>
       {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : icon}
       {children}
     </Button>

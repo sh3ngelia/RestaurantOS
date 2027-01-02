@@ -35,11 +35,11 @@ public class OrderOptionsTests
     [Fact]
     public void AddItem_WithSide_SideFollowsItsDish()
     {
-        var dish = _order.AddItem(_steak, 2, Course.Course3, "No salt", seatNumber: 4, Pick(_steak, "Medium", "Truffle Mash"));
+        var dish = _order.AddItem(_steak, 2, 3, "No salt", seatNumber: 4, Pick(_steak, "Medium", "Truffle Mash"));
 
         var side = _order.SidesOf(dish).Single();
 
-        Assert.Equal((2, Course.Course3, 4, null), (side.Quantity, side.Course, side.SeatNumber, side.Notes));
+        Assert.Equal((2, 3, 4, null), (side.Quantity, side.Course, side.SeatNumber, side.Notes));
         Assert.Equal(_mash.StationId, side.StationId);
     }
 
@@ -65,7 +65,7 @@ public class OrderOptionsTests
     [Fact]
     public void TotalAmount_TwoPortions_CountsEverySurchargeTwice()
     {
-        _order.AddItem(_steak, 2, Course.Course2, optionIds: Pick(_steak, "Rare", "Pepper Sauce", "Truffle Mash"));
+        _order.AddItem(_steak, 2, 2, optionIds: Pick(_steak, "Rare", "Pepper Sauce", "Truffle Mash"));
 
         Assert.Equal(2 * (30m + 2.50m + 2.50m), _order.TotalAmount);
     }
@@ -84,7 +84,7 @@ public class OrderOptionsTests
     public void VatBreakdown_SideWithoutSurcharge_AddsNoLine()
     {
         var steak = Steak(SideGroup((_wine, 0m)));
-        _order.AddItem(steak, 1, Course.Course2, optionIds: Pick(steak, "Saperavi"));
+        _order.AddItem(steak, 1, 2, optionIds: Pick(steak, "Saperavi"));
 
         Assert.Equal(VatRate.Reduced, Assert.Single(_order.VatBreakdown()).Rate);
     }
@@ -94,11 +94,11 @@ public class OrderOptionsTests
     {
         var dish = AddSteak("Medium", "Pepper Sauce", "Truffle Mash");
 
-        _order.UpdateItem(dish.Id, 2, Course.Course3, null, 1, _steak, Pick(_steak, "Rare", "Saperavi"));
+        _order.UpdateItem(dish.Id, 2, 3, null, 1, _steak, Pick(_steak, "Rare", "Saperavi"));
 
         var side = _order.SidesOf(dish).Single();
         Assert.Equal(["Rare"], dish.Options.Select(o => o.Name));
-        Assert.Equal(("Saperavi", 2, Course.Course3), (side.MenuItemName, side.Quantity, side.Course));
+        Assert.Equal(("Saperavi", 2, 3), (side.MenuItemName, side.Quantity, side.Course));
         Assert.Equal(2 * 34m, _order.TotalAmount);
     }
 
@@ -110,7 +110,7 @@ public class OrderOptionsTests
         var sauces = _steak.OptionGroups[1];
         sauces.Update("Sauce", 0, 2, 2, [new OptionDetails(sauces.Options[0].Id, "Pepper Sauce", 9m)]);
 
-        _order.UpdateItem(dish.Id, 1, Course.Course2, null, null, _steak, chosen);
+        _order.UpdateItem(dish.Id, 1, 2, null, null, _steak, chosen);
 
         Assert.Equal(35m, _order.TotalAmount);
     }
@@ -121,7 +121,7 @@ public class OrderOptionsTests
         var dish = SendSteak("Medium", "Truffle Mash");
 
         Assert.Throws<DomainException>(() =>
-            _order.UpdateItem(dish.Id, 1, Course.Course2, null, null, _steak, Pick(_steak, "Rare", "Truffle Mash")));
+            _order.UpdateItem(dish.Id, 1, 2, null, null, _steak, Pick(_steak, "Rare", "Truffle Mash")));
 
         Assert.Equal("Medium", Assert.Single(dish.Options).Name);
     }
@@ -161,7 +161,7 @@ public class OrderOptionsTests
 
         Action attempt = action switch
         {
-            "change" => () => _order.UpdateItem(side, 1, Course.Course3, null, null),
+            "change" => () => _order.UpdateItem(side, 1, 3, null, null),
             "quantity" => () => _order.UpdateItemQuantity(side, 2),
             "remove" => () => _order.RemoveItem(side),
             "cancel" => () => _order.CancelItem(side),
@@ -185,7 +185,7 @@ public class OrderOptionsTests
     [Fact]
     public void FireNextCourse_SideFromTheBar_WaitsForItsDish()
     {
-        _order.AddItem(Dish("Soup", 8m, Kitchen()), 1, Course.Course1);
+        _order.AddItem(Dish("Soup", 8m, Kitchen()), 1, 1);
         var dish = AddSteak("Medium", "Saperavi");
         var side = _order.SidesOf(dish).Single();
         _order.SendRound([], Now);
@@ -267,7 +267,7 @@ public class OrderOptionsTests
     public void AddPayment_ForADish_PaysItsOptionsAndSide()
     {
         var dish = AddSteak("Medium", "Pepper Sauce", "Truffle Mash");
-        _order.AddItem(Dish("Soup", 8m, Kitchen()), 1, Course.Course1);
+        _order.AddItem(Dish("Soup", 8m, Kitchen()), 1, 1);
 
         var payment = _order.AddPayment([dish.Id], PaymentMethod.Card, 0m, WaiterId, Now);
 
@@ -276,7 +276,7 @@ public class OrderOptionsTests
     }
 
     private OrderItem AddSteak(params string[] options) =>
-        _order.AddItem(_steak, 1, Course.Course2, optionIds: Pick(_steak, options));
+        _order.AddItem(_steak, 1, 2, optionIds: Pick(_steak, options));
 
     private OrderItem SendSteak(params string[] options)
     {

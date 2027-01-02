@@ -125,7 +125,7 @@ export function useQuickAdd(orderId: string) {
         : ordersApi.addItem(orderId, {
             menuItemId: dish.id,
             quantity: 1,
-            course: dish.defaultCourse,
+            course: null,
             seatNumber: null,
             notes: null,
           })
@@ -167,6 +167,7 @@ export function usePay() {
 export type OrderAction =
   | { type: 'quantity'; itemId: string; quantity: number }
   | { type: 'remove'; itemId: string }
+  | { type: 'move'; itemIds: string[]; course: number }
   | { type: 'send' }
   | { type: 'fireNext' }
   | { type: 'item'; itemId: string; action: ItemAction }
@@ -177,8 +178,8 @@ export type OrderAction =
 
 /**
  * What the order will look like after the action, or null to wait for the server.
- * Only quantity and removal are predicted: item status always comes from the API's
- * response, never from course or currentCourse on the client.
+ * Only quantity, removal and the course of an unsent item are predicted: item status always
+ * comes from the API's response, never from course or currentCourse on the client.
  */
 function predict(order: Order, action: OrderAction): Order | null {
   let next: Order
@@ -196,6 +197,11 @@ function predict(order: Order, action: OrderAction): Order | null {
     case 'remove':
       next = { ...order, items: order.items.filter((i) => i.id !== action.itemId && i.parentItemId !== action.itemId) }
       break
+    case 'move':
+      return {
+        ...order,
+        items: order.items.map((i) => (action.itemIds.includes(i.parentItemId ?? i.id) ? { ...i, course: action.course } : i)),
+      }
     default:
       // Send, fire, serve, start, ready, cancel, close: status changes wait for the server.
       return null
@@ -210,6 +216,8 @@ function run(order: Order, action: OrderAction): Promise<Order> {
       return ordersApi.updateQuantity(order.id, action.itemId, action.quantity)
     case 'remove':
       return ordersApi.removeItem(order.id, action.itemId)
+    case 'move':
+      return ordersApi.moveItems(order.id, action.itemIds, action.course)
     case 'send':
       return ordersApi.send(order.id)
     case 'fireNext':
@@ -231,7 +239,7 @@ const ORDER_MUTATION_KEY = ['orders', 'action'] as const
 
 /**
  * Every change to an open order. Each endpoint returns the full order, which is stored
- * as-is. Quantity and removal are optimistic (rolled back if refused); status changes
+ * as-is. Changes to unsent items are optimistic (rolled back if refused); status changes
  * are shown only once the server has answered.
  */
 export function useOrderAction() {

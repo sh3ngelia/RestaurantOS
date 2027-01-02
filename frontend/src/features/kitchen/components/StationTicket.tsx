@@ -13,16 +13,18 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { courseLabel } from '@/features/orders/rules'
+import { courseLabel } from '@/features/orders/courses'
 import type { KitchenAction } from '../hooks'
 import { isDone, isHeld } from '../rules'
+import { TicketCourses } from './TicketCourses'
 import { TicketFrame, type TicketMarks } from './TicketFrame'
-import { TicketRounds } from './TicketRounds'
 
 interface StationTicketProps extends TicketMarks {
   ticket: KitchenTicket
   now: Date
   inFlight: ReadonlySet<string>
+  /** Opened from the Done section: its courses are what someone wants to see. */
+  startOpen?: boolean
   onAdvance: (itemIds: string[], action: KitchenAction) => void
 }
 
@@ -31,7 +33,7 @@ interface StationTicketProps extends TicketMarks {
  * Held items have no actions and bumping leaves them alone. Finished items stay, greyed
  * out, and a ready one can be taken back until the order is closed.
  */
-export function StationTicket({ ticket, now, inFlight, onAdvance, ...marks }: StationTicketProps) {
+export function StationTicket({ ticket, now, inFlight, startOpen, onAdvance, ...marks }: StationTicketProps) {
   // What the cook saw when asked: an add-on that arrives meanwhile isn't bumped with it.
   const [toConfirm, setToConfirm] = useState<string[] | null>(null)
   const remaining = ticket.items.filter((i) => !isHeld(i) && !isDone(i, 'station')).flatMap((i) => i.itemIds)
@@ -61,7 +63,15 @@ export function StationTicket({ ticket, now, inFlight, onAdvance, ...marks }: St
         )
       }
     >
-      <TicketRounds ticket={ticket} screen="station" now={now} pinned={marks.pinned} inFlight={inFlight} onAdvance={onAdvance} />
+      <TicketCourses
+        ticket={ticket}
+        screen="station"
+        now={now}
+        pinned={marks.pinned}
+        inFlight={inFlight}
+        startOpen={startOpen}
+        onAdvance={onAdvance}
+      />
 
       <AlertDialog open={toConfirm !== null} onOpenChange={(open) => !open && setToConfirm(null)}>
         <AlertDialogContent>

@@ -57,6 +57,11 @@ public class OrdersController : ControllerBase
     public async Task<ActionResult<OrderResponse>> UpdateItem(Guid id, Guid itemId, UpdateOrderItemRequest request, CancellationToken ct) =>
         Ok(await _orderService.UpdateItemAsync(id, itemId, request, ct));
 
+    [HttpPost("{id:guid}/items/move")]
+    [Authorize(Roles = FloorRoles)]
+    public async Task<ActionResult<OrderResponse>> MoveItems(Guid id, MoveOrderItemsRequest request, CancellationToken ct) =>
+        Ok(await _orderService.MoveItemsAsync(id, request, ct));
+
     [HttpDelete("{id:guid}/items/{itemId:guid}")]
     [Authorize(Roles = FloorRoles)]
     public async Task<ActionResult<OrderResponse>> RemoveItem(Guid id, Guid itemId, CancellationToken ct) =>

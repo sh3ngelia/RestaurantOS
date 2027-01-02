@@ -1,5 +1,4 @@
 import { apiRequest } from './client'
-import type { Course } from './orders'
 import type { StationType } from './stations'
 
 /** The 14 EU allergens (Regulation 1169/2011), in the order the API's Allergen enum declares them. */
@@ -33,7 +32,7 @@ export interface MenuCategory {
   isActive: boolean
   vatRate: VatRate
   /** The course its items are ordered with unless the waiter picks another. */
-  defaultCourse: Course
+  defaultCourse: number
 }
 
 /** Set on an option that is a prepared side: another menu item, made at its own station. */
@@ -76,7 +75,7 @@ export interface MenuItem {
   categoryId: string
   categoryName: string
   /** The category's default course. */
-  defaultCourse: Course
+  defaultCourse: number
   stationId: string
   stationName: string
   stationType: StationType
@@ -91,7 +90,7 @@ export interface MenuCategoryInput {
   description: string | null
   displayOrder: number
   vatRate: VatRate
-  defaultCourse: Course
+  defaultCourse: number
 }
 
 export interface MenuItemInput {

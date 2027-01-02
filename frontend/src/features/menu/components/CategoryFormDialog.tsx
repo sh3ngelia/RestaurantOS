@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 
 import { ApiError } from '@/api/errors'
 import { VAT_RATES, type MenuCategory, type VatRate } from '@/api/menu'
-import { COURSES } from '@/api/orders'
 import { FormAlert, FormField } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,7 +17,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { courseLabel } from '@/features/orders/rules'
 import { useFormState } from '@/hooks/useFormState'
 import { fieldDescribedBy, focusById } from '@/lib/forms'
 import { notifyMenuError, useSaveCategory } from '../hooks'
@@ -172,21 +170,17 @@ function CategoryForm({
         error={form.errorFor('defaultCourse')}
         className="max-w-60"
       >
-        <Select value={values.defaultCourse} onValueChange={(value) => form.setValue('defaultCourse', value)}>
-          <SelectTrigger
-            id={id('defaultCourse')}
-            aria-describedby={fieldDescribedBy(id('defaultCourse'), { error: form.errorFor('defaultCourse'), hint: true })}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {COURSES.map((course) => (
-              <SelectItem key={course} value={course}>
-                {courseLabel(course)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Input
+          id={id('defaultCourse')}
+          inputMode="numeric"
+          value={values.defaultCourse}
+          onChange={(e) => form.setValue('defaultCourse', e.target.value)}
+          onBlur={() => form.touch('defaultCourse')}
+          autoComplete="off"
+          className="max-w-40 tabular-nums"
+          aria-invalid={!!form.errorFor('defaultCourse')}
+          aria-describedby={fieldDescribedBy(id('defaultCourse'), { error: form.errorFor('defaultCourse'), hint: true })}
+        />
       </FormField>
 
       <FormField

@@ -1,15 +1,15 @@
 import { Flame, LoaderCircle } from 'lucide-react'
 
 import type { KitchenTicket } from '@/api/kitchen'
-import type { Course } from '@/api/orders'
 import type { StationType } from '@/api/stations'
 import { Button } from '@/components/ui/button'
+import { courseLabel } from '@/features/orders/courses'
 import { notifyOrderError, useOrder } from '@/features/orders/hooks'
-import { courseLabel, lastCourseReady } from '@/features/orders/rules'
+import { lastCourseReady } from '@/features/orders/rules'
 import { useFireNext, type KitchenAction } from '../hooks'
-import { isHeld, readyCourses, ticketRounds } from '../rules'
+import { isHeld, readyToGo, ticketCourses } from '../rules'
+import { TicketCourses } from './TicketCourses'
 import { TicketFrame, type TicketMarks } from './TicketFrame'
-import { TicketRounds } from './TicketRounds'
 
 interface PassTicketProps extends TicketMarks {
   ticket: KitchenTicket
@@ -25,12 +25,12 @@ interface PassTicketProps extends TicketMarks {
 }
 
 /**
- * An order on the pass: every fired item with its station and status, which courses can go, and the
- * held courses still to fire, with how long ago the course before them was ready. Served and cancelled
+ * An order on the pass: every item by course with its station and status, which courses can go, and
+ * the next one to fire, with how long ago the course before them was ready. Served and cancelled
  * items stay on it until the order is closed.
  */
 export function PassTicket({ ticket, type, now, canAdvance, canFire, inFlight, onAdvance, ...marks }: PassTicketProps) {
-  const canGo = ticketRounds(ticket, 'pass').some((round) => readyCourses(round.items).length > 0)
+  const canGo = ticketCourses(ticket, 'pass').some((block) => readyToGo(block.items).portions > 0)
   // Nothing on a bar screen is ever on hold, even when the kitchen's part of the order is.
   const heldCourse = ticket.items.some(isHeld) ? ticket.nextCourse : null
 
@@ -43,7 +43,7 @@ export function PassTicket({ ticket, type, now, canAdvance, canFire, inFlight, o
       highlight={canGo}
       footer={heldCourse && <FireNext ticket={ticket} course={heldCourse} now={now} canFire={canFire} />}
     >
-      <TicketRounds
+      <TicketCourses
         ticket={ticket}
         screen="pass"
         now={now}
@@ -61,7 +61,7 @@ export function PassTicket({ ticket, type, now, canAdvance, canFire, inFlight, o
  * Ticket items carry no readyAt, so the cue comes from the order itself (GET /api/orders/{id}),
  * which OrderChanged keeps fresh like every other order query.
  */
-function FireNext({ ticket, course, now, canFire }: { ticket: KitchenTicket; course: Course; now: Date; canFire: boolean }) {
+function FireNext({ ticket, course, now, canFire }: { ticket: KitchenTicket; course: number; now: Date; canFire: boolean }) {
   const order = useOrder(ticket.orderId).data
   const fire = useFireNext()
   const courseName = courseLabel(course).toLowerCase()

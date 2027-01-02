@@ -1,6 +1,6 @@
 import { apiRequest } from './client'
 import type { Allergen } from './menu'
-import type { Course, OrderItemStatus } from './orders'
+import type { OrderItemStatus } from './orders'
 import type { StationType } from './stations'
 import { parseUtc } from '@/lib/dates'
 
@@ -21,7 +21,7 @@ export interface KitchenTicketItem {
   itemIds: string[]
   name: string
   quantity: number
-  course: Course
+  course: number
   seatNumber: number | null
   notes: string | null
   allergens: Allergen[]
@@ -54,11 +54,11 @@ export interface KitchenTicket {
   tableNumber: number | null
   waiterName: string | null
   /** The course fired last, and the one fired next, for the whole order: the next may be held at another station only. */
-  currentCourse: Course | null
-  nextCourse: Course | null
+  currentCourse: number | null
+  nextCourse: number | null
   /** When the oldest item still open on this screen was fired. UTC ISO, normalised with "Z"; null if nothing fired is left to do. */
   firedAt: string | null
-  /** By round, then course. */
+  /** By course, then round. */
   items: KitchenTicketItem[]
 }
 

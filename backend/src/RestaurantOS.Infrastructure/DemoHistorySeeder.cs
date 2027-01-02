@@ -322,20 +322,20 @@ public class DemoHistorySeeder
                     Add(order, random, _menu.Desserts, seat);
 
                 if (random.NextDouble() < (visit.Lunch ? 0.35 : 0.25))
-                    Add(order, random, _menu.Coffee, seat, Course.Course3);
+                    Add(order, random, _menu.Coffee, seat);
             }
 
             return order.Items.Count > before;
         }
 
-        private static void Add(Order order, Random random, MenuItem[] choices, int? seat, Course? course = null)
+        private static void Add(Order order, Random random, MenuItem[] choices, int? seat)
         {
             if (choices.Length == 0)
                 return;
 
             var choice = choices[random.Next(choices.Length)];
             var options = choice.OptionGroups.SelectMany(g => PickOptions(g, random)).ToList();
-            order.AddItem(choice, 1, course ?? choice.Category.DefaultCourse, seatNumber: seat, optionIds: options);
+            order.AddItem(choice, 1, seatNumber: seat, optionIds: options);
         }
 
         // Half the tables want a sauce, hardly anyone wants two.

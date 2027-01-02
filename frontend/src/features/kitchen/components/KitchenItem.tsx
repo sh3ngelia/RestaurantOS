@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { KitchenAction } from '../hooks'
 import { isDone, isHeld, isJustFired, nextAction, type ScreenKind } from '../rules'
+import { NewTag } from './NewTag'
 import { StatusMarker } from './StatusMarker'
 
 /** Small tags that follow the dish name and wrap with it, so none is ever cut off. */
@@ -54,7 +55,7 @@ export function KitchenItem({ item, tableNumber, screen, highlighted = false, bu
   const action = nextAction(item, screen)
   const ready = item.status === 'Ready'
   const done = isDone(item, screen)
-  // Held lines recede: their section heading says why. Allergens stay red regardless.
+  // Held lines recede: the bar of their course says why. Allergens stay red regardless.
   const quiet = done || isHeld(item)
   const belowDish = item.sideOf?.isBelowDish ?? false
 
@@ -76,7 +77,8 @@ export function KitchenItem({ item, tableNumber, screen, highlighted = false, bu
           {belowDish && <span aria-hidden="true">+ </span>}
           {item.name}
         </span>
-        {highlighted && <span className="sr-only">, {isJustFired(item) ? 'just fired' : 'new'}</span>}
+        {item.isNew && !belowDish && <NewTag sentAt={item.sentAt} className={INLINE_TAG} />}
+        {highlighted && isJustFired(item) && <span className="sr-only">, just fired</span>}
         {item.seatNumber !== null && !belowDish && <span className={cn(INLINE_TAG, 'text-sm leading-4 font-medium')}>Seat {item.seatNumber}</span>}
         <KitchenAllergens allergens={item.allergens} />
         {screen === 'pass' && <span className={cn(INLINE_TAG, 'text-xs leading-4 text-muted-foreground')}>{item.stationName}</span>}

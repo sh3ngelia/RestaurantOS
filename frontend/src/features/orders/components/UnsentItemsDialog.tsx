@@ -13,7 +13,9 @@ import { Button } from '@/components/ui/button'
 interface UnsentItemsDialogProps {
   open: boolean
   count: number
-  /** "Send now" is in flight; the other choices wait for it. */
+  /** What sending will do: "Send 3: 1 now, 2 in Course 3". */
+  sendLabel: string
+  /** Sending is in flight; the other choices wait for it. */
   sending: boolean
   onSend: () => void
   onLeave: () => void
@@ -21,7 +23,7 @@ interface UnsentItemsDialogProps {
 }
 
 /** Asked when the waiter leaves an order that still has items the kitchen hasn't received. */
-export function UnsentItemsDialog({ open, count, sending, onSend, onLeave, onStay }: UnsentItemsDialogProps) {
+export function UnsentItemsDialog({ open, count, sendLabel, sending, onSend, onLeave, onStay }: UnsentItemsDialogProps) {
   return (
     // Escape or a click outside means "Stay": never leave by accident.
     <AlertDialog open={open} onOpenChange={(next) => !next && !sending && onStay()}>
@@ -43,7 +45,7 @@ export function UnsentItemsDialog({ open, count, sending, onSend, onLeave, onSta
           </Button>
           <Button onClick={onSend} disabled={sending} aria-busy={sending} autoFocus>
             {sending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
-            {sending ? 'Sending…' : 'Send now'}
+            {sending ? 'Sending…' : sendLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

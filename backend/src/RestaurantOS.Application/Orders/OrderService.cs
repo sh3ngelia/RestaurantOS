@@ -21,6 +21,7 @@ public class OrderService : IOrderService
     private readonly IValidator<AddOrderItemRequest> _addItemValidator;
     private readonly IValidator<UpdateOrderItemQuantityRequest> _quantityValidator;
     private readonly IValidator<UpdateOrderItemRequest> _updateItemValidator;
+    private readonly IValidator<MoveOrderItemsRequest> _moveItemsValidator;
     private readonly IValidator<MarkItemsReadyRequest> _itemsReadyValidator;
     private readonly IValidator<VoidOrderRequest> _voidValidator;
     private readonly IValidator<TakePaymentRequest> _paymentValidator;
@@ -38,6 +39,7 @@ public class OrderService : IOrderService
         IValidator<AddOrderItemRequest> addItemValidator,
         IValidator<UpdateOrderItemQuantityRequest> quantityValidator,
         IValidator<UpdateOrderItemRequest> updateItemValidator,
+        IValidator<MoveOrderItemsRequest> moveItemsValidator,
         IValidator<MarkItemsReadyRequest> itemsReadyValidator,
         IValidator<VoidOrderRequest> voidValidator,
         IValidator<TakePaymentRequest> paymentValidator,
@@ -54,6 +56,7 @@ public class OrderService : IOrderService
         _addItemValidator = addItemValidator;
         _quantityValidator = quantityValidator;
         _updateItemValidator = updateItemValidator;
+        _moveItemsValidator = moveItemsValidator;
         _itemsReadyValidator = itemsReadyValidator;
         _voidValidator = voidValidator;
         _paymentValidator = paymentValidator;
@@ -150,6 +153,12 @@ public class OrderService : IOrderService
             order,
             o => o.UpdateItem(itemId, request.Quantity, request.Course, request.Notes, request.SeatNumber, menuItem, optionIds),
             cancellationToken);
+    }
+
+    public async Task<OrderResponse> MoveItemsAsync(Guid orderId, MoveOrderItemsRequest request, CancellationToken cancellationToken = default)
+    {
+        await _moveItemsValidator.ValidateAndThrowAsync(request, cancellationToken);
+        return await ChangeAsync(orderId, o => o.MoveItems(request.ItemIds, request.Course), cancellationToken);
     }
 
     public Task<OrderResponse> RemoveItemAsync(Guid orderId, Guid itemId, CancellationToken cancellationToken = default) =>

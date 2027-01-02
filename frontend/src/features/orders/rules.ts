@@ -1,7 +1,8 @@
 import type { MenuItem } from '@/api/menu'
-import { COURSES, type Course, type Order, type OrderItem, type OrderItemStatus } from '@/api/orders'
+import type { Order, OrderItem, OrderItemStatus } from '@/api/orders'
 import { formatPrice } from '@/lib/format'
 import type { StatusTone } from '@/lib/status-tones'
+import { courseLabel, defaultCourse, destination } from './courses'
 import { dishStatus, dishesOf, sidesOf } from './options'
 
 /*
@@ -44,9 +45,6 @@ export const SUMMARY_TONES: Record<keyof OrderSummary, StatusTone> = {
   served: 'muted',
 }
 
-/** "Course2" → "Course 2" */
-export const courseLabel = (course: Course) => course.replace('Course', 'Course ')
-
 const SENT: readonly OrderItemStatus[] = ['Held', 'Pending', 'InProgress', 'Ready', 'Served']
 
 // ── Line rules ───────────────────────────────────────────────────────────────
@@ -81,7 +79,7 @@ export const plainDraft = (order: Order, dish: MenuItem) =>
     (i) =>
       isEditable(i) &&
       i.menuItemId === dish.id &&
-      i.course === dish.defaultCourse &&
+      (i.firesImmediately || destination(order, i) === defaultCourse(order, dish)) &&
       i.notes === null &&
       i.seatNumber === null &&
       i.options.length === 0 &&
@@ -90,9 +88,9 @@ export const plainDraft = (order: Order, dish: MenuItem) =>
   )
 
 /** Fire next takes the lowest held course. */
-export function nextHeldCourse(order: Order): Course | null {
+export function nextHeldCourse(order: Order): number | null {
   const held = order.items.filter((i) => i.status === 'Held').map((i) => i.course)
-  return COURSES.find((course) => held.includes(course)) ?? null
+  return held.length > 0 ? Math.min(...held) : null
 }
 
 const latest = (isoTimes: (string | null)[]) => {
@@ -104,16 +102,16 @@ const latest = (isoTimes: (string | null)[]) => {
 const isFired = (item: OrderItem) => item.status !== 'Cancelled' && item.status !== 'Draft' && item.status !== 'Held'
 
 /** The fired course just before `course` that has items, if any. */
-function previousCourse(items: readonly OrderItem[], course: Course): Course | null {
-  const earlier = COURSES.slice(0, COURSES.indexOf(course))
-  return [...earlier].reverse().find((c) => items.some((i) => i.course === c && isFired(i))) ?? null
+function previousCourse(items: readonly OrderItem[], course: number): number | null {
+  const earlier = items.filter((i) => i.course < course && isFired(i)).map((i) => i.course)
+  return earlier.length > 0 ? Math.max(...earlier) : null
 }
 
 /**
  * The next held course and when the course before it was fired: the waiter's "Course 2 held · 18 min".
  * `previousFiredAt` is null when nothing earlier has been fired.
  */
-export function heldCourseInfo(order: Order): { course: Course; previousFiredAt: string | null } | null {
+export function heldCourseInfo(order: Order): { course: number; previousFiredAt: string | null } | null {
   const course = nextHeldCourse(order)
   if (!course) return null
   const previous = previousCourse(order.items, course)
@@ -128,7 +126,7 @@ export function heldCourseInfo(order: Order): { course: Course; previousFiredAt:
  * cue for firing. `readyAt` is null while that course is still being cooked, and when it was
  * served without anyone marking it ready.
  */
-export function lastCourseReady(order: Order): { course: Course; done: boolean; readyAt: string | null } | null {
+export function lastCourseReady(order: Order): { course: number; done: boolean; readyAt: string | null } | null {
   const held = nextHeldCourse(order)
   if (!held) return null
   const course = previousCourse(order.items, held)

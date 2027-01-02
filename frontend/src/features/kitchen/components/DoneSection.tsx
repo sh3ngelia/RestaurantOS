@@ -109,7 +109,7 @@ function DoneTicket({ ticket, now, inFlight, onAdvance, onPin }: DoneTicketProps
           <DialogTitle className="text-lg">{where}</DialogTitle>
           <DialogDescription>Last sent at {sentAt}</DialogDescription>
         </DialogHeader>
-        <StationTicket ticket={ticket} now={now} inFlight={inFlight} onAdvance={onAdvance} pinned={false} onTogglePin={onPin} />
+        <StationTicket ticket={ticket} now={now} inFlight={inFlight} onAdvance={onAdvance} pinned={false} onTogglePin={onPin} startOpen />
       </DialogContent>
     </Dialog>
   )

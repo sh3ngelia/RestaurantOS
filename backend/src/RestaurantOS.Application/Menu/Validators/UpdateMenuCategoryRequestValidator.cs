@@ -1,4 +1,5 @@
 ﻿using FluentValidation;
+using RestaurantOS.Domain.Common;
 
 namespace RestaurantOS.Application.Menu.Validators;
 
@@ -20,6 +21,6 @@ public class UpdateMenuCategoryRequestValidator : AbstractValidator<UpdateMenuCa
             .IsInEnum().WithMessage("Invalid VAT rate.");
 
         RuleFor(x => x.DefaultCourse)
-            .IsInEnum().WithMessage("Invalid course.");
+            .InclusiveBetween(Courses.First, Courses.Last).WithMessage($"Course must be between {Courses.First} and {Courses.Last}.");
     }
 }

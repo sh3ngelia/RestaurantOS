@@ -9,10 +9,10 @@ public class OrderTests
 {
     private static readonly Dictionary<string, Action<Order>> Changes = new()
     {
-        ["add an item"] = o => o.AddItem(Dish("Pkhali", 8.50m, Kitchen()), 1, Course.Course2),
+        ["add an item"] = o => o.AddItem(Dish("Pkhali", 8.50m, Kitchen()), 1, 2),
         ["remove an item"] = o => o.RemoveItem(o.Items.First().Id),
         ["change a quantity"] = o => o.UpdateItemQuantity(o.Items.First().Id, 2),
-        ["change an item"] = o => o.UpdateItem(o.Items.First().Id, 1, Course.Course1, null, null),
+        ["change an item"] = o => o.UpdateItem(o.Items.First().Id, 1, 1, null, null),
         ["bump items"] = o => o.MarkItemsReady([o.Items.First().Id], Now),
         ["cancel an item"] = o => o.CancelItem(o.Items.First().Id),
         ["send a round"] = o => o.SendRound([], Now),
@@ -56,7 +56,7 @@ public class OrderTests
         var dish = Dish("Khinkali", 10m, Kitchen());
         typeof(MenuItem).GetProperty(property)!.SetValue(dish, null);
 
-        var error = Assert.Throws<InvalidOperationException>(() => order.AddItem(dish, 1, Course.Course1));
+        var error = Assert.Throws<InvalidOperationException>(() => order.AddItem(dish, 1, 1));
 
         Assert.Contains(property, error.Message);
     }
@@ -67,7 +67,7 @@ public class OrderTests
         var order = DineInOrder();
         var dish = Dish("Khachapuri", 12.50m, Kitchen());
 
-        var item = order.AddItem(dish, 2, Course.Course2);
+        var item = order.AddItem(dish, 2, 2);
 
         Assert.Equal(OrderItemStatus.Draft, item.Status);
         Assert.Equal(25.00m, order.TotalAmount);
@@ -80,7 +80,7 @@ public class OrderTests
         var dish = Dish("Khachapuri", 12.50m, Kitchen());
         dish.MakeUnavailable();
 
-        Assert.Throws<DomainException>(() => order.AddItem(dish, 1, Course.Course2));
+        Assert.Throws<DomainException>(() => order.AddItem(dish, 1, 2));
     }
 
     [Fact]
@@ -88,8 +88,8 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        var starter = order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
-        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        var starter = order.AddItem(Dish("Soup", 8m, kitchen), 1, 1);
+        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, 2);
 
         order.SendRound([], Now);
 
@@ -101,8 +101,8 @@ public class OrderTests
     public void SendRound_BarItem_FiresImmediately()
     {
         var order = DineInOrder();
-        order.AddItem(Dish("Soup", 8m, Kitchen()), 1, Course.Course1);
-        var drink = order.AddItem(Dish("Wine", 9m, Bar()), 1, Course.Course2);
+        order.AddItem(Dish("Soup", 8m, Kitchen()), 1, 1);
+        var drink = order.AddItem(Dish("Wine", 9m, Bar()), 1, 2);
 
         order.SendRound([], Now);
 
@@ -114,14 +114,14 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
-        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, 1);
+        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, 2);
         order.SendRound([], Now);
 
         order.FireNextCourse(Now);
 
         Assert.Equal(OrderItemStatus.Pending, main.Status);
-        Assert.Equal(Course.Course2, order.CurrentCourse);
+        Assert.Equal(2, order.CurrentCourse);
     }
 
     [Fact]
@@ -129,14 +129,14 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
-        var fish = order.AddItem(Dish("Trout", 24m, kitchen), 1, Course.Course3);
-        var cheese = order.AddItem(Dish("Cheese", 11m, kitchen), 1, Course.Course6);
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, 1);
+        var fish = order.AddItem(Dish("Trout", 24m, kitchen), 1, 3);
+        var cheese = order.AddItem(Dish("Cheese", 11m, kitchen), 1, 6);
         order.SendRound([], Now);
 
         order.FireNextCourse(Now);
 
-        Assert.Equal(Course.Course3, order.CurrentCourse);
+        Assert.Equal(3, order.CurrentCourse);
         Assert.Equal(OrderItemStatus.Pending, fish.Status);
         Assert.Equal(OrderItemStatus.Held, cheese.Status);
     }
@@ -146,16 +146,16 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
-        order.AddItem(Dish("Cheese", 11m, kitchen), 1, Course.Course4);
-        order.AddItem(Dish("Trout", 24m, kitchen), 1, Course.Course2);
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, 1);
+        order.AddItem(Dish("Cheese", 11m, kitchen), 1, 4);
+        order.AddItem(Dish("Trout", 24m, kitchen), 1, 2);
         order.SendRound([], Now);
         var next = order.NextCourse;
 
         order.FireNextCourse(Now);
 
-        Assert.Equal((Course.Course2, Course.Course2), (next, order.CurrentCourse));
-        Assert.Equal(Course.Course4, order.NextCourse);
+        Assert.Equal((2, 2), (next, order.CurrentCourse));
+        Assert.Equal(4, order.NextCourse);
     }
 
     [Fact]
@@ -176,23 +176,13 @@ public class OrderTests
         Assert.Throws<DomainException>(() => order.FireNextCourse(Now));
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(7)]
-    public void AddItem_CourseOutsideOneToSix_Throws(int course)
-    {
-        var order = DineInOrder();
-
-        Assert.Throws<DomainException>(() => order.AddItem(Dish("Steak", 30m, Kitchen()), 1, (Course)course));
-    }
-
     [Fact]
     public void SendRound_SecondSend_IsRoundTwoWithItsOwnTime()
     {
         var order = OrderWith(30m);
         var first = order.Items.Single();
         order.SendRound([], Now);
-        var second = order.AddItem(Dish("Fries", 4.50m, Kitchen()), 1, Course.Course2);
+        var second = order.AddItem(Dish("Fries", 4.50m, Kitchen()), 1, 2);
 
         order.SendRound([], Now.AddMinutes(25));
 
@@ -213,10 +203,10 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
-        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, 1);
+        var main = order.AddItem(Dish("Steak", 30m, kitchen), 1, 2);
         order.SendRound([], Now);
-        order.AddItem(Dish("Fries", 4.50m, kitchen), 1, Course.Course1);
+        order.AddItem(Dish("Fries", 4.50m, kitchen), 1, 1);
         order.SendRound([], Now.AddMinutes(5));
 
         order.FireNextCourse(Now.AddMinutes(20));
@@ -229,7 +219,7 @@ public class OrderTests
     {
         var order = DineInOrder();
         var dish = Dish("Khachapuri", 12.50m, Kitchen());
-        order.AddItem(dish, 1, Course.Course2);
+        order.AddItem(dish, 1, 2);
 
         var ex = Assert.Throws<DomainException>(() => order.SendRound([dish.Id], Now));
 
@@ -240,11 +230,11 @@ public class OrderTests
     public void UpdateItem_NotSentYet_ReplacesCourseNotesAndSeat()
     {
         var order = DineInOrder();
-        var item = order.AddItem(Dish("Khinkali", 10m, Kitchen()), 1, Course.Course1, "Extra pepper", seatNumber: 2);
+        var item = order.AddItem(Dish("Khinkali", 10m, Kitchen()), 1, 1, "Extra pepper", seatNumber: 2);
 
-        order.UpdateItem(item.Id, 3, Course.Course2, null, 4);
+        order.UpdateItem(item.Id, 3, 2, null, 4);
 
-        Assert.Equal((3, Course.Course2, null, 4), (item.Quantity, item.Course, item.Notes, item.SeatNumber));
+        Assert.Equal((3, 2, null, 4), (item.Quantity, item.Course, item.Notes, item.SeatNumber));
     }
 
     [Fact]
@@ -253,7 +243,7 @@ public class OrderTests
         var order = OrderWith(30m);
         order.SendRound([], Now);
 
-        Assert.Throws<DomainException>(() => order.UpdateItem(order.Items.Single().Id, 1, Course.Course3, null, null));
+        Assert.Throws<DomainException>(() => order.UpdateItem(order.Items.Single().Id, 1, 3, null, null));
     }
 
     [Fact]
@@ -261,9 +251,9 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        var started = order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
-        var waiting = order.AddItem(Dish("Salad", 9m, kitchen), 1, Course.Course1);
-        var held = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        var started = order.AddItem(Dish("Soup", 8m, kitchen), 1, 1);
+        var waiting = order.AddItem(Dish("Salad", 9m, kitchen), 1, 1);
+        var held = order.AddItem(Dish("Steak", 30m, kitchen), 1, 2);
         order.SendRound([], Now);
         order.StartItem(started.Id);
 
@@ -291,8 +281,8 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course1);
-        var held = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        order.AddItem(Dish("Soup", 8m, kitchen), 1, 1);
+        var held = order.AddItem(Dish("Steak", 30m, kitchen), 1, 2);
         order.SendRound([], Now);
 
         Assert.Throws<DomainException>(() => order.MarkItemServed(held.Id, Now));
@@ -350,7 +340,7 @@ public class OrderTests
     public void Close_ItemNotServed_Throws()
     {
         var order = DineInOrder();
-        order.AddItem(Dish("Steak", 30m, Kitchen()), 1, Course.Course2);
+        order.AddItem(Dish("Steak", 30m, Kitchen()), 1, 2);
         order.SendRound([], Now);
 
         Assert.Throws<DomainException>(() => order.Close(4, StaffNames));
@@ -361,8 +351,8 @@ public class OrderTests
     {
         var order = DineInOrder();
         var kitchen = Kitchen();
-        var served = order.AddItem(Dish("Soup", 8m, kitchen), 1, Course.Course2);
-        var ready = order.AddItem(Dish("Steak", 30m, kitchen), 1, Course.Course2);
+        var served = order.AddItem(Dish("Soup", 8m, kitchen), 1, 2);
+        var ready = order.AddItem(Dish("Steak", 30m, kitchen), 1, 2);
         order.SendRound([], Now);
         order.MarkItemReady(served.Id, Now);
         order.MarkItemServed(served.Id, Now);
@@ -404,6 +394,6 @@ public class OrderTests
         var order = DineInOrder();
         var dish = Dish("Steak", 30m, Kitchen());
 
-        Assert.Throws<DomainException>(() => order.AddItem(dish, quantity, Course.Course2));
+        Assert.Throws<DomainException>(() => order.AddItem(dish, quantity, 2));
     }
 }

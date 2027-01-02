@@ -4,7 +4,7 @@ import { LoaderCircle, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ALLERGENS, type MenuItem, type MenuItemOptionGroup } from '@/api/menu'
-import { COURSES, type Course, type Order, type OrderItem } from '@/api/orders'
+import type { Order, OrderItem } from '@/api/orders'
 import { AllergenBadges } from '@/components/AllergenBadges'
 import { FormAlert, FormField } from '@/components/FormField'
 import { QuantityStepper } from '@/components/QuantityStepper'
@@ -16,13 +16,13 @@ import { useMenuItems } from '@/features/menu/hooks'
 import { useStations } from '@/features/stations/hooks'
 import { STATION_ICONS } from '@/features/stations/icons'
 import { useFormState } from '@/hooks/useFormState'
-import { segmentClass, segmentGroupClass } from '@/lib/controls'
+import { filterChipClass } from '@/lib/controls'
 import { formatPrice } from '@/lib/format'
 import { fieldDescribedBy, focusById } from '@/lib/forms'
-import { cn } from '@/lib/utils'
+import { courseChoices, defaultCourse, destination } from '../courses'
 import { useAddItem, useUpdateItem } from '../hooks'
 import { chosenFromMenu, chosenOn, dishTotal, sameChoice, sidesOf, unanswered, type Choice } from '../options'
-import { ITEM_LIMITS as LIMITS, courseLabel } from '../rules'
+import { ITEM_LIMITS as LIMITS } from '../rules'
 import { OptionPicker } from './OptionPicker'
 
 const FIELDS = ['quantity', 'course', 'seatNumber', 'notes'] as const
@@ -92,17 +92,21 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
   const saving = add.isPending || update.isPending
   const StationIcon = STATION_ICONS[item.stationType]
   // The server fires by the station's flag, not by kitchen vs. bar. Unknown until stations load: no hint.
-  const firesImmediately = useStations().data?.find((s) => s.id === item.stationId)?.firesImmediately ?? false
+  const station = useStations().data?.find((s) => s.id === item.stationId)
+  const firesImmediately = line?.firesImmediately ?? station?.firesImmediately ?? false
 
+  const [startCourse] = useState(line ? destination(order, line) : defaultCourse(order, target.dish))
   const form = useFormState<Field, Values>({
     initialValues: line
-      ? { quantity: String(line.quantity), course: line.course, seatNumber: String(line.seatNumber ?? ''), notes: line.notes ?? '' }
-      : { quantity: '1', course: target.dish.defaultCourse, seatNumber: '', notes: '' },
+      ? { quantity: String(line.quantity), course: String(startCourse), seatNumber: String(line.seatNumber ?? ''), notes: line.notes ?? '' }
+      : { quantity: '1', course: String(startCourse), seatNumber: '', notes: '' },
     fields: FIELDS,
     validate,
   })
   const { values } = form
   const quantity = Number(values.quantity) || 1
+  // The next course can be fired while the sheet is open.
+  const course = Math.max(Number(values.course), order.currentCourse ?? 0)
 
   const ordered: Choice = line ? chosenOn(order, line) : new Set()
   const [chosen, setChosen] = useState(ordered)
@@ -134,7 +138,7 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
 
     const input = {
       quantity,
-      course: values.course as Course,
+      course,
       seatNumber: values.seatNumber.trim() ? Number(values.seatNumber) : null,
       notes: values.notes.trim() || null,
       optionIds: kept ? undefined : picked.ids,
@@ -217,23 +221,28 @@ function ItemForm({ order, target, onDone, onRemove }: ItemFormProps) {
         <FormField
           id={id('course')}
           label="Course"
-          hint={firesImmediately ? `${item.stationName} items are sent as soon as you send, whatever the course.` : undefined}
           error={form.errorFor('course')}
         >
-          <RadioGroup.Root
-            id={id('course')}
-            value={values.course}
-            onValueChange={(value) => form.setValue('course', value)}
-            aria-labelledby={`${id('course')}-label`}
-            aria-describedby={fieldDescribedBy(id('course'), { error: form.errorFor('course'), hint: firesImmediately })}
-            className={cn(segmentGroupClass, 'grid-cols-3')}
-          >
-            {COURSES.map((course) => (
-              <RadioGroup.Item key={course} value={course} className={segmentClass(false, 'h-9')}>
-                {courseLabel(course)}
-              </RadioGroup.Item>
-            ))}
-          </RadioGroup.Root>
+          {firesImmediately ? (
+            <p id={id('course')} className="text-sm text-muted-foreground">
+              Now. {item.stationName} gets it as soon as you send.
+            </p>
+          ) : (
+            <RadioGroup.Root
+              id={id('course')}
+              value={String(course)}
+              onValueChange={(value) => form.setValue('course', value)}
+              aria-labelledby={`${id('course')}-label`}
+              aria-describedby={fieldDescribedBy(id('course'), { error: form.errorFor('course') })}
+              className="flex flex-wrap gap-1.5"
+            >
+              {courseChoices(order, line ? [line] : [], startCourse).map((choice) => (
+                <RadioGroup.Item key={choice.course} value={String(choice.course)} className={filterChipClass(choice.course === course, 'h-9')}>
+                  {choice.label}
+                </RadioGroup.Item>
+              ))}
+            </RadioGroup.Root>
+          )}
         </FormField>
 
         <FormField id={id('notes')} label="Notes" aside="Optional" error={form.errorFor('notes')}>

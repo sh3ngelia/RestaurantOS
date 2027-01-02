@@ -28,6 +28,7 @@ import { Ticket } from './components/Ticket'
 import { UnsentItemsDialog } from './components/UnsentItemsDialog'
 import { VoidOrderDialog } from './components/VoidOrderDialog'
 import { notifyOrderError, useOrder, useOrderAction, usePendingQuickAdds, useQuickAdd } from './hooks'
+import { sendLabel } from './courses'
 import { useOrderPermissions } from './permissions'
 import {
   canCancelOrder,
@@ -337,6 +338,7 @@ export function OrderPage() {
         )}
         <Ticket
           order={order}
+          now={now}
           permissions={permissions}
           onEdit={(line) => openSheet({ line })}
           className={cn(
@@ -384,6 +386,7 @@ export function OrderPage() {
       <UnsentItemsDialog
         open={unsentGuard.blocked}
         count={unsentCount}
+        sendLabel={sendLabel(order)}
         sending={sending}
         onSend={() => void send(unsentGuard.proceed)}
         onLeave={unsentGuard.proceed}
